@@ -262,7 +262,7 @@ Masukkan screenshot atau GIF sesuai bukti yang berhasil direkam. Bagian ini meng
 
 ### b. Login Owner ###
 
-![alt text](<login owner.gif>)
+![alt text](<login google oauth owner.gif>)
 
 ## 6.4 Owner mendaftarkan kasir ##
 
