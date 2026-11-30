@@ -234,54 +234,47 @@ Pengujian dilakukan terhadap login email-password, login Google, pendaftaran kas
 
 Masukkan screenshot atau GIF sesuai bukti yang berhasil direkam. Bagian ini mengikuti gaya laporan contoh dan dapat disusun per fitur.
 
-6.1 Setup Supabase, tabel profiles, dan RLS — [tempel bukti]
+## 6.1 Setup Supabase, tabel profiles, dan RLS — [tempel bukti] ##
 
-a. Tabel Profiles
+### a. Tabel Profiles ###
 
 ![alt text](image-13.png)
 
-b. RLS
+### b. RLS ###
 
 ![alt text](image-14.png)
 
-6.2 Login email-password — [tempel bukti]
+## 6.2 Login email-password — [tempel bukti] ##
 
-a. Login Kasir 
+### a. Login Kasir ###
 
 ![alt text](<login kasir via email (2).gif>)
 
-b. Login Owner 
+### b. Login Owner ###
 
 ![alt text](<login owner via email (2).gif>)
 
+## 6.3 Login Google melalui Expo Go — [tempel bukti] ##
 
-6.3 Login Google melalui Expo Go — [tempel bukti]
+### a. Login Kasir ###
 
-a. Login Kasir 
+![alt text](<login google oauth kasir.gif>)
 
-![alt text](<Login Kasir via Google.gif>)
-
-b. Login Owner 
+### b. Login Owner ###
 
 ![alt text](<login owner.gif>)
 
-6.4 Dashboard owner dan kasir 
-
-![alt text](<dashboard kasir.gif>)
-
-![alt text](<dashboard owner.gif>)
-
-6.5 Owner mendaftarkan kasir 
+## 6.4 Owner mendaftarkan kasir ##
 
 ![alt text](<Mendaftarkan kasir-1.gif>)
 
-6.6 Pengujian status kasir Nonaktif dan logout
+## 6.5 Pengujian status kasir Nonaktif dan logout ##
 
-a. Nonaktifkan akun kasir 
+### a. Nonaktifkan akun kasir dan logout ###
 
 ![alt text](<nonaktifkan kasir.gif>)
 
-b. Login kasir sudah nonaktif 
+### b. Login kasir sudah nonaktif ###
 
 ![alt text](<login kasir sudah nonaktif.gif>)
 
