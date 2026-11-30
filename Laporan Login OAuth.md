@@ -259,7 +259,7 @@ b. Login Owner
 
 a. Login Kasir 
 
-![alt text](<Login Kasir via Google.gif>)
+![alt text](<Login google kasir.gif>)
 
 b. Login Owner 
 
