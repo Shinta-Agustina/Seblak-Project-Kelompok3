@@ -421,11 +421,14 @@ export default function DashboardKasirScreen({ navigation }) {
   // MENUTUP MODAL PEMBAYARAN
   // ==========================================
 
-  const handleClosePayment = () => {
-    setPaymentVisible(false);
-    setCurrentOrderPayload(null);
-    setPendingReceipt(null);
-  };
+const handleClosePayment = () => {
+  setPaymentVisible(false);
+  setCurrentOrderPayload(null);
+
+  // Jangan kosongkan pendingReceipt di sini.
+  // Setelah pembayaran berhasil, useEffect membutuhkannya
+  // untuk menampilkan struk.
+};
 
   // ==========================================
   // MENUTUP MODAL STRUK
@@ -1699,13 +1702,14 @@ const styles = StyleSheet.create({
   mobileModalBackdrop: {
     ...StyleSheet.absoluteFillObject,
   },
-  mobileModalContent: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    maxHeight: '85%',
-    paddingBottom: 20,
-  },
+ mobileModalContent: {
+  backgroundColor: '#FFFFFF',
+  borderTopLeftRadius: 20,
+  borderTopRightRadius: 20,
+  height: '85%',
+  maxHeight: '85%',
+  paddingBottom: 20,
+},
   mobileSheetHeader: {
     alignItems: 'center',
     paddingTop: 8,

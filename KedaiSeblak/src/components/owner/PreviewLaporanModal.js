@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   Modal,
   View,
@@ -6,8 +6,8 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Platform,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import formatCurrency from '../../utils/formatCurrency';
@@ -24,32 +24,30 @@ export default function PreviewLaporanModal({
   onClose,
   reportData,
 }) {
+  const [isDownloading, setIsDownloading] = useState(false);
+
   if (!reportData) return null;
 
   const {
     periodeLabel = '16 Oktober 2026',
     tanggalCetak = '16 Oktober 2026',
-    summary = { omzet: 3420000, pengeluaran: 1060000, labaBersih: 2360000 },
+    summary = {
+      omzet: 3420000,
+      pengeluaran: 1060000,
+      labaBersih: 2360000,
+    },
     pemasukan = [],
     pengeluaran = [],
   } = reportData;
 
-  const [isDownloading, setIsDownloading] = useState(false);
+  const todayFormatted = new Date().toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
 
-  // Fungsi generate HTML string untuk cetak & unduh PDF
-  // Catatan penting instruksi user:
-  // - Kop Dokumen Seblak Prasmanan & Periode
-  // - Ringkasan Keuangan WAJIB TAMPIL sebelum tabel pemasukan & pengeluaran
-  // - Tabel Detail Pemasukan
-  // - Tabel Detail Pengeluaran
-  // - TANPA tulisan "Pratinjau Laporan", TANPA tombol "Kembali" dan "Cetak", TANPA Top 3 Pengeluaran
+  // Membuat HTML laporan untuk dicetak atau dijadikan PDF.
   const generateReportHtml = () => {
-    const todayFormatted = new Date().toLocaleDateString('id-ID', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
-
     const rowsPemasukanHtml = pemasukan
       .map(
         (item, idx) => `
@@ -205,7 +203,6 @@ export default function PreviewLaporanModal({
 
   <hr class="divider" />
 
-  <!-- 1. Ringkasan Keuangan (Wajib Tampil Sebelum Tabel) -->
   <div class="section-card">
     <div class="section-header">&#x1F4CB; Ringkasan Keuangan</div>
     <div style="background-color: #FFFFFF;">
@@ -224,7 +221,6 @@ export default function PreviewLaporanModal({
     </div>
   </div>
 
-  <!-- 2. Detail Pemasukan -->
   <div class="section-card">
     <div class="section-header">&#x1F4B0; Detail Pemasukan</div>
     <table>
@@ -242,7 +238,6 @@ export default function PreviewLaporanModal({
     </table>
   </div>
 
-  <!-- 3. Detail Pengeluaran -->
   <div class="section-card">
     <div class="section-header">&#x2B07; Detail Pengeluaran</div>
     <table>
@@ -267,88 +262,58 @@ export default function PreviewLaporanModal({
 </html>`;
   };
 
+  // Membuka alur cetak bawaan perangkat.
   const handlePrint = async () => {
     try {
       const html = generateReportHtml();
-      if (Platform.OS === 'web') {
-        // Gunakan iframe tersembunyi agar yang dicetak HANYA dokumen laporan bersih
-        // Tanpa ada modal frame "Pratinjau Laporan", tombol kembali, atau cetak
-        const existingIframe = document.getElementById('report-print-frame');
-        if (existingIframe) {
-          existingIframe.remove();
-        }
-
-        const iframe = document.createElement('iframe');
-        iframe.id = 'report-print-frame';
-        iframe.style.position = 'fixed';
-        iframe.style.right = '0';
-        iframe.style.bottom = '0';
-        iframe.style.width = '0';
-        iframe.style.height = '0';
-        iframe.style.border = '0';
-        document.body.appendChild(iframe);
-
-        const frameDoc = iframe.contentWindow || iframe.contentDocument;
-        const doc = frameDoc.document ? frameDoc.document : frameDoc;
-        doc.open();
-        doc.write(html);
-        doc.close();
-
-        // Tunggu rendering selesai lalu panggil cetak di iframe
-        setTimeout(() => {
-          if (iframe.contentWindow) {
-            iframe.contentWindow.focus();
-            iframe.contentWindow.print();
-          }
-        }, 300);
-      } else {
-        await Print.printAsync({ html });
-      }
+      await Print.printAsync({ html });
     } catch (err) {
-      console.error('Gagal mencetak:', err);
-      Alert.alert('Gagal Cetak', 'Terjadi kesalahan saat memproses cetak laporan.');
+      console.error('Gagal mencetak laporan:', err);
+      Alert.alert(
+        'Gagal Cetak',
+        'Laporan tidak dapat dibuka untuk dicetak. Silakan coba lagi.'
+      );
     }
   };
 
+  // Membuat file PDF lalu membuka menu berbagi Android.
   const handleDownloadPDF = async () => {
     try {
       setIsDownloading(true);
+
       const html = generateReportHtml();
-      if (Platform.OS === 'web') {
-        const blob = new Blob([html], { type: 'text/html' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Laporan_Keuangan_${periodeLabel.replace(/\s+/g, '_')}.html`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      } else {
-        const { uri } = await Print.printToFileAsync({ html });
-        await Sharing.shareAsync(uri, {
-          UTI: '.pdf',
-          mimeType: 'application/pdf',
-        });
+      const { uri } = await Print.printToFileAsync({ html });
+
+      const sharingAvailable = await Sharing.isAvailableAsync();
+
+      if (!sharingAvailable) {
+        Alert.alert(
+          'Berbagi Tidak Tersedia',
+          'Fitur berbagi file tidak tersedia di perangkat ini.'
+        );
+        return;
       }
+
+      await Sharing.shareAsync(uri, {
+        mimeType: 'application/pdf',
+        UTI: '.pdf',
+        dialogTitle: 'Bagikan Laporan Keuangan',
+      });
     } catch (err) {
-      console.error('Gagal download PDF:', err);
-      Alert.alert('Gagal Simpan', 'Gagal membuat file laporan PDF.');
+      console.error('Gagal membuat atau membagikan PDF:', err);
+      Alert.alert(
+        'Gagal Ekspor',
+        'File PDF laporan tidak berhasil dibuat atau dibagikan.'
+      );
     } finally {
       setIsDownloading(false);
     }
   };
 
-  const todayFormatted = new Date().toLocaleDateString('id-ID', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
-
   return (
     <Modal
       visible={visible}
-      transparent={true}
+      transparent
       animationType="fade"
       onRequestClose={onClose}
     >
@@ -357,7 +322,11 @@ export default function PreviewLaporanModal({
           {/* TOP BAR PRATINJAU */}
           <View style={styles.topBar}>
             <View style={styles.topBarLeft}>
-              <Ionicons name="document-text-outline" size={20} color="#2C1810" />
+              <Ionicons
+                name="document-text-outline"
+                size={20}
+                color="#2C1810"
+              />
               <Text style={styles.topBarTitle}>Pratinjau Laporan</Text>
             </View>
 
@@ -374,7 +343,7 @@ export default function PreviewLaporanModal({
           <ScrollView
             style={styles.scrollArea}
             contentContainerStyle={styles.scrollContent}
-            showsVerticalScrollIndicator={true}
+            showsVerticalScrollIndicator
           >
             {/* Kop Dokumen */}
             <View style={styles.docHeader}>
@@ -388,12 +357,15 @@ export default function PreviewLaporanModal({
 
             <View style={styles.docDivider} />
 
-            {/* TABEL 1: RINGKASAN KEUANGAN */}
+            {/* RINGKASAN KEUANGAN */}
             <View style={styles.previewSectionCard}>
               <View style={styles.previewSectionHeader}>
                 <Ionicons name="receipt-outline" size={16} color="#FFFFFF" />
-                <Text style={styles.previewSectionHeaderText}>Ringkasan Keuangan</Text>
+                <Text style={styles.previewSectionHeaderText}>
+                  Ringkasan Keuangan
+                </Text>
               </View>
+
               <View style={styles.summaryTable}>
                 <View style={styles.summaryTableRow}>
                   <Text style={styles.summaryLabel}>Total Omzet</Text>
@@ -401,35 +373,72 @@ export default function PreviewLaporanModal({
                     {formatCurrency(summary.omzet)}
                   </Text>
                 </View>
-                <View style={[styles.summaryTableRow, styles.summaryTableRowAlt]}>
+
+                <View
+                  style={[
+                    styles.summaryTableRow,
+                    styles.summaryTableRowAlt,
+                  ]}
+                >
                   <Text style={styles.summaryLabel}>Total Pengeluaran</Text>
                   <Text style={[styles.summaryVal, { color: WARNA_EXPENSE }]}>
                     {formatCurrency(summary.pengeluaran)}
                   </Text>
                 </View>
-                <View style={[styles.summaryTableRow, styles.summaryTableRowLast]}>
-                  <Text style={[styles.summaryLabel, styles.boldText]}>Laba Bersih</Text>
-                  <Text style={[styles.summaryVal, styles.boldText, { color: WARNA_SUCCESS }]}>
+
+                <View
+                  style={[
+                    styles.summaryTableRow,
+                    styles.summaryTableRowLast,
+                  ]}
+                >
+                  <Text style={[styles.summaryLabel, styles.boldText]}>
+                    Laba Bersih
+                  </Text>
+                  <Text
+                    style={[
+                      styles.summaryVal,
+                      styles.boldText,
+                      { color: WARNA_SUCCESS },
+                    ]}
+                  >
                     {formatCurrency(summary.labaBersih)}
                   </Text>
                 </View>
               </View>
             </View>
 
-            {/* TABEL 2: DETAIL PEMASUKAN */}
+            {/* DETAIL PEMASUKAN */}
             <View style={styles.previewSectionCard}>
               <View style={styles.previewSectionHeader}>
                 <Ionicons name="cash-outline" size={16} color="#FFFFFF" />
-                <Text style={styles.previewSectionHeaderText}>Detail Pemasukan</Text>
+                <Text style={styles.previewSectionHeaderText}>
+                  Detail Pemasukan
+                </Text>
               </View>
+
               <View style={styles.tableCard}>
                 <View style={styles.tableThRow}>
-                  <Text style={[styles.tableThCell, { flex: 1.2 }]}>Tanggal / Waktu</Text>
-                  <Text style={[styles.tableThCell, { flex: 1.8 }]}>Keterangan</Text>
-                  <Text style={[styles.tableThCell, { flex: 1.2, textAlign: 'center' }]}>
+                  <Text style={[styles.tableThCell, { flex: 1.2 }]}>
+                    Tanggal / Waktu
+                  </Text>
+                  <Text style={[styles.tableThCell, { flex: 1.8 }]}>
+                    Keterangan
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tableThCell,
+                      { flex: 1.2, textAlign: 'center' },
+                    ]}
+                  >
                     Metode
                   </Text>
-                  <Text style={[styles.tableThCell, { flex: 1.4, textAlign: 'right' }]}>
+                  <Text
+                    style={[
+                      styles.tableThCell,
+                      { flex: 1.4, textAlign: 'right' },
+                    ]}
+                  >
                     Jumlah
                   </Text>
                 </View>
@@ -440,45 +449,99 @@ export default function PreviewLaporanModal({
                     style={[
                       styles.tableTdRow,
                       idx % 2 === 1 && styles.tableTdRowAlt,
-                      idx === pemasukan.length - 1 && styles.tableTdRowLast,
+                      idx === pemasukan.length - 1 &&
+                        styles.tableTdRowLast,
                     ]}
                   >
-                    <Text style={[styles.tableTdCell, { flex: 1.2, color: '#78665E' }]}>
-                      {item.tanggal || item.waktu}
-                    </Text>
-                    <Text style={[styles.tableTdCell, { flex: 1.8, fontWeight: '600' }]}>
-                      {item.keterangan || (item.kasir ? `Penjualan (${item.kasir})` : 'Penjualan Kasir')}
-                    </Text>
-                    <Text style={[styles.tableTdCell, { flex: 1.2, textAlign: 'center', color: '#55433B' }]}>
-                      {item.metodePembayaran || 'Tunai'}
-                    </Text>
                     <Text
                       style={[
                         styles.tableTdCell,
-                        { flex: 1.4, textAlign: 'right', fontWeight: '700', color: WARNA_SUCCESS },
+                        { flex: 1.2, color: '#78665E' },
                       ]}
                     >
-                      {formatCurrency(item.totalTransaksi || item.jumlah || 0)}
+                      {item.tanggal || item.waktu || '-'}
+                    </Text>
+
+                    <Text
+                      style={[
+                        styles.tableTdCell,
+                        { flex: 1.8, fontWeight: '600' },
+                      ]}
+                    >
+                      {item.keterangan ||
+                        (item.kasir
+                          ? `Penjualan (${item.kasir})`
+                          : 'Penjualan Kasir')}
+                    </Text>
+
+                    <Text
+                      style={[
+                        styles.tableTdCell,
+                        {
+                          flex: 1.2,
+                          textAlign: 'center',
+                          color: '#55433B',
+                        },
+                      ]}
+                    >
+                      {item.metodePembayaran || 'Tunai'}
+                    </Text>
+
+                    <Text
+                      style={[
+                        styles.tableTdCell,
+                        {
+                          flex: 1.4,
+                          textAlign: 'right',
+                          fontWeight: '700',
+                          color: WARNA_SUCCESS,
+                        },
+                      ]}
+                    >
+                      {formatCurrency(
+                        item.totalTransaksi || item.jumlah || 0
+                      )}
                     </Text>
                   </View>
                 ))}
               </View>
             </View>
 
-            {/* TABEL 3: DETAIL PENGELUARAN (LENGKAP DI DALAM DOKUMEN CETAK) */}
+            {/* DETAIL PENGELUARAN */}
             <View style={styles.previewSectionCard}>
               <View style={styles.previewSectionHeader}>
-                <Ionicons name="arrow-down-circle-outline" size={16} color="#FFFFFF" />
-                <Text style={styles.previewSectionHeaderText}>Detail Pengeluaran</Text>
+                <Ionicons
+                  name="arrow-down-circle-outline"
+                  size={16}
+                  color="#FFFFFF"
+                />
+                <Text style={styles.previewSectionHeaderText}>
+                  Detail Pengeluaran
+                </Text>
               </View>
+
               <View style={styles.tableCard}>
                 <View style={styles.tableThRow}>
-                  <Text style={[styles.tableThCell, { flex: 1.2 }]}>Tanggal / Waktu</Text>
-                  <Text style={[styles.tableThCell, { flex: 1.8 }]}>Keterangan</Text>
-                  <Text style={[styles.tableThCell, { flex: 1.2, textAlign: 'center' }]}>
+                  <Text style={[styles.tableThCell, { flex: 1.2 }]}>
+                    Tanggal / Waktu
+                  </Text>
+                  <Text style={[styles.tableThCell, { flex: 1.8 }]}>
+                    Keterangan
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tableThCell,
+                      { flex: 1.2, textAlign: 'center' },
+                    ]}
+                  >
                     Kategori
                   </Text>
-                  <Text style={[styles.tableThCell, { flex: 1.4, textAlign: 'right' }]}>
+                  <Text
+                    style={[
+                      styles.tableThCell,
+                      { flex: 1.4, textAlign: 'right' },
+                    ]}
+                  >
                     Nominal
                   </Text>
                 </View>
@@ -489,22 +552,50 @@ export default function PreviewLaporanModal({
                     style={[
                       styles.tableTdRow,
                       idx % 2 === 1 && styles.tableTdRowAlt,
-                      idx === pengeluaran.length - 1 && styles.tableTdRowLast,
+                      idx === pengeluaran.length - 1 &&
+                        styles.tableTdRowLast,
                     ]}
                   >
-                    <Text style={[styles.tableTdCell, { flex: 1.2, color: '#78665E' }]}>
-                      {item.tanggal || item.waktu}
-                    </Text>
-                    <Text style={[styles.tableTdCell, { flex: 1.8, fontWeight: '600' }]}>
-                      {item.keterangan}
-                    </Text>
-                    <Text style={[styles.tableTdCell, { flex: 1.2, textAlign: 'center', color: '#55433B' }]}>
-                      {item.kategori || item.supplier || 'Bahan'}
-                    </Text>
                     <Text
                       style={[
                         styles.tableTdCell,
-                        { flex: 1.4, textAlign: 'right', fontWeight: '700', color: WARNA_EXPENSE },
+                        { flex: 1.2, color: '#78665E' },
+                      ]}
+                    >
+                      {item.tanggal || item.waktu || '-'}
+                    </Text>
+
+                    <Text
+                      style={[
+                        styles.tableTdCell,
+                        { flex: 1.8, fontWeight: '600' },
+                      ]}
+                    >
+                      {item.keterangan || '-'}
+                    </Text>
+
+                    <Text
+                      style={[
+                        styles.tableTdCell,
+                        {
+                          flex: 1.2,
+                          textAlign: 'center',
+                          color: '#55433B',
+                        },
+                      ]}
+                    >
+                      {item.kategori || item.supplier || 'Bahan'}
+                    </Text>
+
+                    <Text
+                      style={[
+                        styles.tableTdCell,
+                        {
+                          flex: 1.4,
+                          textAlign: 'right',
+                          fontWeight: '700',
+                          color: WARNA_EXPENSE,
+                        },
                       ]}
                     >
                       {formatCurrency(item.nominal || item.total || 0)}
@@ -514,7 +605,7 @@ export default function PreviewLaporanModal({
               </View>
             </View>
 
-            {/* Catatan Cetak Tanggal */}
+            {/* CATATAN TANGGAL CETAK */}
             <View style={styles.footerPrintRow}>
               <Text style={styles.footerPrintText}>
                 Dicetak pada: {todayFormatted}
@@ -522,15 +613,48 @@ export default function PreviewLaporanModal({
             </View>
           </ScrollView>
 
-          {/* FOOTER BAR: TOMBOL KEMBALI & CETAK DI BAGIAN BAWAH */}
+          {/* FOOTER TOMBOL */}
           <View style={styles.bottomBar}>
             <TouchableOpacity
               style={styles.btnKembaliBottom}
               onPress={onClose}
               activeOpacity={0.7}
             >
-              <Ionicons name="arrow-back" size={17} color="#4B3830" style={{ marginRight: 6 }} />
+              <Ionicons
+                name="arrow-back"
+                size={17}
+                color="#4B3830"
+                style={{ marginRight: 6 }}
+              />
               <Text style={styles.btnKembaliBottomText}>Kembali</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.btnPDFBottom,
+                isDownloading && styles.btnDisabled,
+              ]}
+              onPress={handleDownloadPDF}
+              activeOpacity={0.8}
+              disabled={isDownloading}
+            >
+              {isDownloading ? (
+                <ActivityIndicator
+                  size="small"
+                  color="#FFFFFF"
+                  style={{ marginRight: 6 }}
+                />
+              ) : (
+                <Ionicons
+                  name="share-outline"
+                  size={17}
+                  color="#FFFFFF"
+                  style={{ marginRight: 6 }}
+                />
+              )}
+              <Text style={styles.btnCetakBottomText}>
+                {isDownloading ? 'Menyiapkan PDF...' : 'Bagikan PDF'}
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -538,7 +662,12 @@ export default function PreviewLaporanModal({
               onPress={handlePrint}
               activeOpacity={0.8}
             >
-              <Ionicons name="print-outline" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
+              <Ionicons
+                name="print-outline"
+                size={17}
+                color="#FFFFFF"
+                style={{ marginRight: 6 }}
+              />
               <Text style={styles.btnCetakBottomText}>Cetak</Text>
             </TouchableOpacity>
           </View>
@@ -761,6 +890,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#4B3830',
+  },
+  btnPDFBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: WARNA_PRIMARY,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 8,
+  },
+  btnDisabled: {
+    opacity: 0.65,
   },
   btnCetakBottom: {
     flexDirection: 'row',

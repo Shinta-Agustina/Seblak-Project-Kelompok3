@@ -1,32 +1,28 @@
 import { Platform } from 'react-native';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '../../lib/supabase';
- 
-// Akun kasir/owner dibuat dengan email <username>@kedaiseblak.com.
-// Jadi pengguna boleh login dengan username saja ("siti") atau email lengkap.
+import * as AuthSession from 'expo-auth-session';
+
+// Jalankan di scope modul agar sesi auth browser dapat diselesaikan otomatis
+WebBrowser.maybeCompleteAuthSession();
+
+// Akun kasir/owner dibuat dengan email <username>@kedaiseblak.com bila tanpa domain.
 export const EMAIL_DOMAIN = 'kedaiseblak.com';
- 
-// Alamat proxy Expo untuk login Google di Expo Go.
-// Harus SAMA dengan slug di app.json ("kedai-seblak") dan terdaftar di
-// Supabase > Authentication > URL Configuration > Redirect URLs.
-const PROXY_URL = 'https://auth.expo.io/@anonymous/kedai-seblak';
- 
+
 export const toEmail = (value) => {
   const s = String(value || '').trim().toLowerCase();
   return s.includes('@') ? s : `${s}@${EMAIL_DOMAIN}`;
 };
- 
-// Ubah error Supabase Auth menjadi pesan Indonesia yang aman.
-// "Email salah" dan "password salah" SENGAJA memakai pesan yang sama
-// supaya penyerang tidak bisa menebak email mana yang terdaftar.
+
+// Ubah error Supabase Auth menjadi pesan Indonesia yang jelas dan aman.
 function pesanAuth(error) {
   const kode = String(error?.code || '').toLowerCase();
   const teks = String(error?.message || '').toLowerCase();
- 
+
   if (kode === 'invalid_credentials' || teks.includes('invalid login credentials')) {
     return 'Email/username atau password salah.';
   }
-  // Kasir nonaktif di-ban oleh Edge Function (ban_duration), jadi penolakan
-  // datang dari server Supabase sebelum profil sempat dibaca.
   if (kode === 'user_banned' || teks.includes('banned')) {
     return 'Akun ini nonaktif. Hubungi owner.';
   }
@@ -34,14 +30,14 @@ function pesanAuth(error) {
     return 'Email belum diverifikasi. Hubungi owner.';
   }
   if (teks.includes('signups not allowed') || kode === 'signup_disabled') {
-    return 'Akun Google ini belum terdaftar. Hubungi owner.';
+    return 'Akun Google ini belum terdaftar di database. Hubungi owner.';
   }
   if (kode === 'over_request_rate_limit' || teks.includes('rate limit')) {
     return 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.';
   }
   return error?.message || 'Terjadi kesalahan saat login.';
 }
- 
+
 // Kegagalan OAuth dikirim Supabase lewat parameter error_description di URL kembali.
 function bacaErrorUrl(url) {
   const m = /[?&#]error_description=([^&#]+)/.exec(url || '');
@@ -52,8 +48,8 @@ function bacaErrorUrl(url) {
     return m[1];
   }
 }
- 
-async function fetchProfile(userId) {
+
+export async function fetchProfile(userId) {
   const { data, error } = await supabase
     .from('profiles')
     .select('id, nama, role, status')
@@ -62,12 +58,16 @@ async function fetchProfile(userId) {
   if (error) throw error;
   return data;
 }
- 
-function assertActive(profile) {
-  if (!profile) throw new Error('Profil pengguna tidak ditemukan. Hubungi owner.');
-  if (String(profile.status).toLowerCase() !== 'aktif') throw new Error('Akun ini nonaktif. Hubungi owner.');
+
+export function assertActive(profile) {
+  if (!profile) {
+    throw new Error('Akun Google ini belum terdaftar di database. Hubungi owner untuk mendaftarkan akun Anda.');
+  }
+  if (String(profile.status).toLowerCase() !== 'aktif') {
+    throw new Error('Akun ini nonaktif. Hubungi owner.');
+  }
 }
- 
+
 // Dipakai KasirContext.login -> { user, profile }
 export async function signIn(identifier, password) {
   const { data, error } = await supabase.auth.signInWithPassword({
@@ -84,12 +84,12 @@ export async function signIn(identifier, password) {
     throw e;
   }
 }
- 
+
 export async function signOut() {
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
- 
+
 // Dipakai KasirContext saat aplikasi dibuka -> { user, profile } atau null
 export async function getCurrentSession() {
   const { data, error } = await supabase.auth.getSession();
@@ -103,51 +103,88 @@ export async function getCurrentSession() {
   }
   return { user: session.user, profile };
 }
- 
-// Login Google (Supabase OAuth). Akun Google harus sudah terdaftar di tabel profiles (didaftarkan owner).
-// Native: lewat proxy Expo (auth.expo.io) + PKCE. Web: redirect biasa, sesi dipulihkan saat halaman dimuat.
+
+// Alamat redirect sesuai lingkungan (Expo Go / APK / web), dibuat otomatis oleh expo-linking.
+export function tentukanRedirect() {
+  return Linking.createURL('auth/callback');
+}
+
+// Login Google (Supabase OAuth).
+// Hanya akun yang SUDAH terdaftar di tabel profiles yang diizinkan masuk.
 export async function signInWithGoogle() {
   if (Platform.OS === 'web') {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined },
+      options: {
+        redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+        queryParams: { prompt: 'select_account' },
+      },
     });
     if (error) throw new Error(pesanAuth(error));
-    return null; // browser berpindah ke Google, lalu kembali ke aplikasi
+    return null; // browser berpindah ke Google lalu kembali ke aplikasi web
   }
- 
-  let AuthSession; let WebBrowser;
-  try {
-    AuthSession = require('expo-auth-session');
-    WebBrowser = require('expo-web-browser');
-  } catch (e) {
-    throw new Error('Paket expo-auth-session / expo-web-browser belum terpasang.');
-  }
-  WebBrowser.maybeCompleteAuthSession();
- 
-  const returnUrl = AuthSession.makeRedirectUri();
+
+  console.log(
+  'AuthSession redirect:',
+  AuthSession.makeRedirectUri({ path: 'auth/callback' })
+);
+
+  const redirectTo = tentukanRedirect();
+  console.log('Google OAuth redirectTo:', redirectTo);
+
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: PROXY_URL, skipBrowserRedirect: true },
+    options: {
+      redirectTo,
+      skipBrowserRedirect: true,
+      queryParams: { prompt: 'select_account' },
+    },
   });
   if (error) throw new Error(pesanAuth(error));
- 
-  const startUrl = `${PROXY_URL}/start?authUrl=${encodeURIComponent(data.url)}&returnUrl=${encodeURIComponent(returnUrl)}`;
-  const result = await WebBrowser.openAuthSessionAsync(startUrl, returnUrl);
-  if (result.type !== 'success') throw new Error('Login Google dibatalkan.');
- 
-  const code = /[?&]code=([^&#]+)/.exec(result.url)?.[1];
-  if (!code) {
-    const detail = bacaErrorUrl(result.url);
-    throw new Error(detail ? pesanAuth({ message: detail }) : 'Kode login Google tidak ditemukan.');
+  if (!data?.url) throw new Error('Gagal mendapatkan tautan otentikasi Google dari server.');
+  console.log('OAuth URL:', data.url);
+
+  // Buka browser in-app; hasilnya berisi URL kembali (berisi ?code=...)
+  const hasil = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+  if (hasil.type !== 'success' || !hasil.url) {
+    throw new Error('Login Google dibatalkan.');
   }
- 
-  const { data: sess, error: exErr } = await supabase.auth.exchangeCodeForSession(decodeURIComponent(code));
-  if (exErr) throw new Error(pesanAuth(exErr));
- 
+  const urlKembali = hasil.url;
+
+  let sess;
+  const code = /[?&]code=([^&#]+)/.exec(urlKembali)?.[1];
+  if (code) {
+    const { data: hasilEx, error: exErr } = await supabase.auth.exchangeCodeForSession(
+      decodeURIComponent(code)
+    );
+    if (exErr) throw new Error(pesanAuth(exErr));
+    sess = hasilEx;
+  } else {
+    // Cadangan: token dikirim di bagian # atau ? URL
+    const queryString = urlKembali.includes('#')
+      ? urlKembali.split('#')[1]
+      : urlKembali.split('?')[1] || '';
+    const p = new URLSearchParams(queryString);
+    const accessToken = p.get('access_token');
+    const refreshToken = p.get('refresh_token');
+    if (accessToken && refreshToken) {
+      const { data: hasilSet, error: sErr } = await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+      if (sErr) throw new Error(pesanAuth(sErr));
+      sess = hasilSet;
+    } else {
+      const detail = bacaErrorUrl(urlKembali);
+      throw new Error(
+        detail ? pesanAuth({ message: detail }) : 'Kode login Google tidak ditemukan.'
+      );
+    }
+  }
+
   try {
+    // Validasi apakah akun Google ini sudah terdaftar di tabel profiles
     const profile = await fetchProfile(sess.user.id);
-    if (!profile) throw new Error('Akun Google ini belum terdaftar. Hubungi owner.');
     assertActive(profile);
     return { user: sess.user, profile };
   } catch (e) {

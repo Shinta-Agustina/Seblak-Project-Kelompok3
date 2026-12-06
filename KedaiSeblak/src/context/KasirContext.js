@@ -4,8 +4,11 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
+
+import { Alert } from 'react-native';
 
 import { supabase } from '../lib/supabase';
 
@@ -45,9 +48,7 @@ const ORDER_LIST_STATUSES = [
 // HELPER TANGGAL DAN WAKTU
 // =====================================================
 
-const pad2 = (number) => {
-  return String(number).padStart(2, '0');
-};
+const pad2 = (number) => String(number).padStart(2, '0');
 
 const tanggalLokal = (value) => {
   if (!value) return '';
@@ -82,9 +83,7 @@ const jamLokal = (value) => {
 // =====================================================
 
 const normalizeOrderStatus = (status) => {
-  if (!status) {
-    return 'Menunggu';
-  }
+  if (!status) return 'Menunggu';
 
   const normalized = String(status).trim();
 
@@ -113,7 +112,7 @@ const mapCashier = (cashier) => ({
 });
 
 // =====================================================
-// PEMETAAN DATA TRANSAKSI DARI SUPABASE
+// PEMETAAN DATA TRANSAKSI
 // =====================================================
 
 const mapTransaction = (row) => {
@@ -185,9 +184,9 @@ const mapTransaction = (row) => {
 // =====================================================
 
 export function KasirProvider({ children }) {
-  // =========================================
-  // STATE USER DAN NAVIGASI
-  // =========================================
+  // =====================================================
+  // STATE USER
+  // =====================================================
 
   const [user, setUser] = useState(null);
 
@@ -195,9 +194,16 @@ export function KasirProvider({ children }) {
 
   const [initializing, setInitializing] = useState(true);
 
-  // =========================================
+  // =====================================================
+  // REF PENGAMAN AUTH
+  // =====================================================
+
+  const authInProgressRef = useRef(false);
+  const mountedRef = useRef(false);
+
+  // =====================================================
   // STATE DATA
-  // =========================================
+  // =====================================================
 
   const [cashiers, setCashiers] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
@@ -205,9 +211,9 @@ export function KasirProvider({ children }) {
   const [orders, setOrders] = useState([]);
   const [transactions, setTransactions] = useState([]);
 
-  // =========================================
+  // =====================================================
   // STATE KERANJANG
-  // =========================================
+  // =====================================================
 
   const [cart, setCart] = useState([]);
 
@@ -238,10 +244,18 @@ export function KasirProvider({ children }) {
       getTransactions({ limit: 200 }),
     ]);
 
+    if (!mountedRef.current) {
+      return {
+        transactions: [],
+        cashiers: [],
+      };
+    }
+
     setMenuItems(Array.isArray(menus) ? menus : []);
 
-    const mappedCashiers = (Array.isArray(staff) ? staff : [])
-      .map(mapCashier);
+    const mappedCashiers = (
+      Array.isArray(staff) ? staff : []
+    ).map(mapCashier);
 
     setCashiers(mappedCashiers);
 
@@ -251,17 +265,14 @@ export function KasirProvider({ children }) {
 
     setTransactions(mappedTransactions);
 
-    const mappedOrders = mappedTransactions.filter(
-      (transaction) =>
+    setOrders(
+      mappedTransactions.filter((transaction) =>
         ORDER_LIST_STATUSES.includes(
           transaction.orderStatus
         )
+      )
     );
 
-    setOrders(mappedOrders);
-
-    // Data ini dikembalikan agar bisa digunakan
-    // untuk mencari ID kasir saat login.
     return {
       transactions: mappedTransactions,
       cashiers: mappedCashiers,
@@ -269,137 +280,286 @@ export function KasirProvider({ children }) {
   };
 
   // =====================================================
-  // MENERAPKAN SESSION LOGIN
+  // MENERAPKAN SESSION
+  // =====================================================
+
+  // =====================================================
+  // MENERAPKAN SESSION
   // =====================================================
 
   const applySession = async (sessionData) => {
     if (!sessionData) {
-      setUser(null);
-      return;
+      if (mountedRef.current) {
+        setUser(null);
+      }
+
+      return null;
     }
 
-    const { user: authUser, profile } = sessionData;
+    const authUser = sessionData.user;
+    const profile = sessionData.profile;
+
+    if (!authUser || !profile) {
+      throw new Error(
+        'Data pengguna atau profil login tidak lengkap.'
+      );
+    }
 
     const normalizedRole =
-      profile.role === 'owner' ? 'Owner' : 'Kasir';
+      String(profile.role || '').toLowerCase() === 'owner'
+        ? 'Owner'
+        : 'Kasir';
 
-    // Muat data referensi terlebih dahulu.
-    const referenceData = await loadReferenceData();
-
-    // Email akun kasir dibuat dengan format:
-    // username@kedaiseblak.com
-    const emailUsername = String(authUser.email || '')
+    const email = String(authUser.email || '')
       .trim()
-      .toLowerCase()
-      .split('@')[0];
+      .toLowerCase();
 
-    // Cari ID kasir dari tabel public.kasir.
-    const cashierRecord = normalizedRole === 'Kasir'
-      ? (referenceData?.cashiers || []).find((cashier) => {
-          const username = String(
-            cashier.username || cashier.email || ''
-          )
-            .trim()
-            .toLowerCase();
+    const name =
+      profile.nama ||
+      authUser.user_metadata?.full_name ||
+      authUser.user_metadata?.name ||
+      email.split('@')[0] ||
+      'Pengguna';
 
-          return (
-            username === emailUsername ||
-            username === String(authUser.email || '')
-              .trim()
-              .toLowerCase()
-          );
-        })
-      : null;
+    // Data referensi dimuat sebelum menentukan kasirId.
+    let referenceData = {
+      cashiers: cashiers,
+      transactions: transactions,
+    };
 
-    setUser({
-      // ID akun Supabase Auth.
+    try {
+      referenceData = await loadReferenceData();
+    } catch (error) {
+      console.warn(
+        'Gagal memuat data referensi:',
+        error.message
+      );
+    }
+
+    let kasirId = null;
+
+    if (normalizedRole === 'Kasir') {
+      const emailUsername = email.split('@')[0];
+
+      const cashierRecord = (
+        referenceData.cashiers || cashiers || []
+      ).find((cashier) => {
+        const username = String(
+          cashier.username || cashier.email || ''
+        )
+          .trim()
+          .toLowerCase();
+
+        return username === emailUsername;
+      });
+
+      if (cashierRecord?.id) {
+        kasirId = cashierRecord.id;
+      } else {
+        console.warn(
+          'Data kasir tidak ditemukan untuk username:',
+          emailUsername
+        );
+      }
+    }
+
+    const appliedUser = {
+      ...authUser,
+      ...profile,
+
       id: authUser.id,
-
-      // ID dari tabel kasir.
-      // Ini yang digunakan untuk kolom transaksi.kasir_id.
-      kasirId: cashierRecord?.id || null,
-
-      email: authUser.email,
-      name: profile.nama,
-      nama: profile.nama,
+      email: authUser.email || profile.email || '',
+      name,
       role: normalizedRole,
-    });
+      kasirId,
+    };
 
-    setActiveTab(
-      normalizedRole === 'Owner' ? 'dashboard' : 'Kasir'
-    );
+    if (mountedRef.current) {
+      setUser(appliedUser);
+      setActiveTab(
+        normalizedRole === 'Owner' ? 'Owner' : 'Kasir'
+      );
+    }
+
+    return profile;
   };
 
   // =====================================================
-  // PEMULIHAN SESSION DAN AUTH LISTENER
+  // INISIALISASI SESSION DAN AUTH LISTENER
   // =====================================================
 
   useEffect(() => {
-    let mounted = true;
+    mountedRef.current = true;
 
-    getCurrentSession()
-      .then(async (session) => {
-        if (mounted && session) {
-          await applySession(session);
+    let initializationFinished = false;
+
+    const finishInitialization = () => {
+      if (
+        mountedRef.current &&
+        !initializationFinished
+      ) {
+        initializationFinished = true;
+        setInitializing(false);
+      }
+    };
+
+    // Listener dipasang terlebih dahulu.
+    const {
+      data: listener,
+    } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        if (!mountedRef.current) return;
+
+        // Abaikan event saat login/logout sedang dikelola
+        // oleh fungsi Context.
+        if (authInProgressRef.current) {
+          return;
         }
-      })
-      .catch((error) => {
+
+        if (event === 'SIGNED_OUT' || !session) {
+          setUser(null);
+          setMenuItems([]);
+          setCashiers([]);
+          setOrders([]);
+          setTransactions([]);
+          setCart([]);
+          setActiveTab('Kasir');
+
+          finishInitialization();
+        }
+      }
+    );
+
+    const initializeSession = async () => {
+      try {
+        const sessionData = await getCurrentSession();
+
+        if (
+          mountedRef.current &&
+          sessionData
+        ) {
+          await applySession(sessionData);
+        }
+      } catch (error) {
         console.warn(
-          'Pemulihan sesi Supabase gagal:',
+          'Pemulihan sesi gagal:',
           error.message
         );
-      })
-      .finally(() => {
-        if (mounted) {
-          setInitializing(false);
-        }
-      });
+      } finally {
+        finishInitialization();
+      }
+    };
 
-    const { data: listener } =
-      supabase.auth.onAuthStateChange(
-        (_event, session) => {
-          if (!session && mounted) {
-            setUser(null);
-            setMenuItems([]);
-            setCashiers([]);
-            setOrders([]);
-            setTransactions([]);
-          }
-        }
-      );
+    initializeSession();
 
     return () => {
-      mounted = false;
+      mountedRef.current = false;
       listener.subscription.unsubscribe();
     };
   }, []);
 
   // =====================================================
-  // LOGIN
+  // LOGIN USERNAME / PASSWORD
   // =====================================================
 
   const login = async (email, password) => {
-    const result = await signIn(email, password);
+    if (authInProgressRef.current) {
+      throw new Error(
+        'Proses login sedang berlangsung.'
+      );
+    }
 
-    await applySession(result);
+    authInProgressRef.current = true;
 
-    return result.profile;
+    if (mountedRef.current) {
+      setInitializing(true);
+    }
+
+    try {
+      const result = await signIn(email, password);
+
+      await applySession(result);
+
+      return result.profile;
+    } finally {
+      authInProgressRef.current = false;
+
+      if (mountedRef.current) {
+        setInitializing(false);
+      }
+    }
   };
 
   // =====================================================
-  // LOGIN GOOGLE
+  // LOGIN GOOGLE + NOTIFIKASI IDENTITAS
   // =====================================================
 
   const loginGoogle = async () => {
-    const result = await signInWithGoogle();
-
-    if (!result) {
-      return null;
+    if (authInProgressRef.current) {
+      throw new Error(
+        'Proses login Google sedang berlangsung.'
+      );
     }
 
-    await applySession(result);
+    authInProgressRef.current = true;
 
-    return result.profile;
+    // Tampilkan loading selama OAuth berlangsung.
+    if (mountedRef.current) {
+      setInitializing(true);
+    }
+
+    try {
+      const result = await signInWithGoogle();
+
+      if (!result) {
+        return null;
+      }
+
+      // Terapkan session, user, dan data referensi.
+      await applySession(result);
+
+      // Identitas berdasarkan data akun yang berhasil login.
+      const email =
+        result.user?.email ||
+        'Email tidak tersedia';
+
+      const nama =
+        result.profile?.nama ||
+        result.user?.user_metadata?.full_name ||
+        result.user?.user_metadata?.name ||
+        email.split('@')[0] ||
+        'Pengguna';
+
+      const role =
+        String(result.profile?.role || '').toLowerCase() === 'owner'
+          ? 'Owner'
+          : 'Kasir';
+
+      // Selesaikan loading agar dashboard dapat ditampilkan.
+      if (mountedRef.current) {
+        setInitializing(false);
+      }
+
+      // Notifikasi berhasil login.
+      Alert.alert(
+        'Login Berhasil!',
+        `Selamat datang, ${nama}!\n\nEmail: ${email}\nMasuk sebagai: ${role}`,
+        [
+          {
+            text: 'OK',
+            style: 'default',
+          },
+        ]
+      );
+
+      return result.profile;
+    } finally {
+      authInProgressRef.current = false;
+
+      if (mountedRef.current) {
+        setInitializing(false);
+      }
+    }
   };
 
   // =====================================================
@@ -407,16 +567,35 @@ export function KasirProvider({ children }) {
   // =====================================================
 
   const logout = async () => {
-    await signOut();
+    if (authInProgressRef.current) {
+      return;
+    }
 
-    setUser(null);
-    setCart([]);
-    setOrders([]);
-    setTransactions([]);
-    setMenuItems([]);
-    setCashiers([]);
+    authInProgressRef.current = true;
 
-    setActiveTab('Kasir');
+    if (mountedRef.current) {
+      setInitializing(true);
+    }
+
+    try {
+      await signOut();
+
+      if (mountedRef.current) {
+        setUser(null);
+        setCart([]);
+        setOrders([]);
+        setTransactions([]);
+        setMenuItems([]);
+        setCashiers([]);
+        setActiveTab('Kasir');
+      }
+    } finally {
+      authInProgressRef.current = false;
+
+      if (mountedRef.current) {
+        setInitializing(false);
+      }
+    }
   };
 
   // =====================================================
@@ -424,9 +603,7 @@ export function KasirProvider({ children }) {
   // =====================================================
 
   const addToCart = (item) => {
-    if (!item?.id) {
-      return;
-    }
+    if (!item?.id) return;
 
     const price = Number(
       item.harga ?? item.price
@@ -519,7 +696,7 @@ export function KasirProvider({ children }) {
       (sum, item) =>
         sum +
         Number(item.harga ?? item.price ?? 0) *
-          Number(item.qty || 1),
+        Number(item.qty || 1),
       0
     );
   };
@@ -565,7 +742,7 @@ export function KasirProvider({ children }) {
       (sum, item) =>
         sum +
         Number(item.harga ?? item.price ?? 0) *
-          Number(item.qty || 1),
+        Number(item.qty || 1),
       0
     );
 
@@ -584,15 +761,12 @@ export function KasirProvider({ children }) {
 
     const isCashier = user.role === 'Kasir';
 
-    // Pastikan ID kasir benar-benar ditemukan.
-    // Jangan mengirim ID Supabase Auth sebagai kasir_id.
     if (isCashier && !user.kasirId) {
       throw new Error(
         'Data akun kasir tidak ditemukan. Pastikan username login sama dengan username pada data kasir, lalu login ulang.'
       );
     }
 
-    // Simpan transaksi ke Supabase.
     const savedTransaction = await createTransaction(
       {
         items: sourceItems,
@@ -619,7 +793,6 @@ export function KasirProvider({ children }) {
           : total,
       },
 
-      // Gunakan ID dari tabel kasir.
       isCashier ? user.kasirId : null,
 
       user.name
@@ -635,7 +808,6 @@ export function KasirProvider({ children }) {
       savedTransaction
     );
 
-    // Perbarui daftar transaksi.
     setTransactions((previousTransactions) => [
       mappedTransaction,
 
@@ -644,7 +816,6 @@ export function KasirProvider({ children }) {
       ),
     ]);
 
-    // Tambahkan pesanan ke Pesanan Aktif.
     if (
       ORDER_LIST_STATUSES.includes(
         mappedTransaction.orderStatus

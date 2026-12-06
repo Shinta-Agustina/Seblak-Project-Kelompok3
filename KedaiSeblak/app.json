@@ -10,8 +10,8 @@
     "ios": {
       "icon": "./assets/expo.icon"
     },
-"android": {
-          "package": "com.kedaiseblak.app",
+    "android": {
+      "package": "com.kedaiseblak.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -40,6 +40,11 @@
     ],
     "experiments": {
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "1cb54d18-939f-4662-9e75-6a786215c787"
+      }
     }
   }
 }
