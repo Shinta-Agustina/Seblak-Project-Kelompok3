@@ -38,7 +38,9 @@
       "@react-native-community/datetimepicker",
       "expo-secure-store",
       "expo-router",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-image",
+      "react-native-fast-tflite"
     ],
     "experiments": {
       "reactCompiler": true

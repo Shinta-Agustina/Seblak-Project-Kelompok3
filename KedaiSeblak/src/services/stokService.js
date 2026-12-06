@@ -1,4 +1,4 @@
-import { supabase } from '../../lib/supabase';
+﻿import { supabase } from '../../lib/supabase';
 
 // =====================================================
 // 1. DATA STOK BAHAN BAKU
@@ -304,7 +304,7 @@ export async function updateStock(id, values = {}) {
           harga: Number(updatedStock.harga_jual),
           stok: 0,
           berat: `1 ${updatedStock.satuan || 'pcs'}`,
-          status: 'aktif',
+          status: 'Aktif',
           stok_id: id,
         })
         .select('id, stok_id')
@@ -546,3 +546,4 @@ export async function recordStockMutation({
     mutasi_id: mutasi.id,
   };
 }
+

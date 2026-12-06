@@ -230,17 +230,30 @@ export function AuthProvider({ children }) {
   // METODE LOGIN GOOGLE
   // =====================================================
   const loginGoogle = useCallback(async () => {
+    console.log('[AuthContext] loginGoogle DIPANGGIL');
+
     setLoading(true);
     setGoogleLoading(true);
+
     try {
+      console.log('[AuthContext] Memanggil signInWithGoogle...');
       const result = await signInWithGoogle();
+      console.log('[AuthContext] signInWithGoogle SELESAI');
+
       if (!result) {
-        return null; // Untuk Web: browser berpindah ke Google OAuth, atau dibatalkan
+        console.log('[AuthContext] Hasil login kosong');
+        return null;
       }
+
+      console.log('[AuthContext] Menerapkan sesi...');
       await applySession(result);
+      console.log('[AuthContext] Sesi berhasil diterapkan');
+
       return result.profile;
+    } catch (error) {
+      console.log('[AuthContext] ERROR:', error.message);
+      throw error;
     } finally {
-      // Selalu dimatikan di semua jalur: berhasil, dibatalkan, atau error.
       setLoading(false);
       setGoogleLoading(false);
     }

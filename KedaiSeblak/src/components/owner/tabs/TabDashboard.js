@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import StatCard from '../StatCard';
 import StatusBadge from '../StatusBadge';
 import SalesChart from '../SalesChart';
+import ForecastSection from '../ForecastSection';
 import { getSalesForecast } from '../../../services/forecastService';
 
 import {
@@ -370,6 +371,9 @@ export default function TabDashboard({
         </View>
       </View>
 
+      {/* Prediksi Permintaan Topping Besok (AI On-Device TFLite / MA7) */}
+      <ForecastSection />
+
       {/* Prediksi penjualan */}
       <View style={styles.card}>
         <View style={styles.sectionHeader}>
@@ -677,3 +681,5 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 });
+
+
