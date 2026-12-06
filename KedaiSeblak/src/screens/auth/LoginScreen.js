@@ -295,7 +295,10 @@ export default function LoginScreen({ onLogin }) {
                   <View style={{ flex: 1, height: 1, backgroundColor: '#EFE7E2' }} />
                 </View>
                 <TouchableOpacity
-                  onPress={handleGoogle}
+                  onPress={() => {
+                    console.log('[TOMBOL GOOGLE] DITEKAN');
+                    handleGoogle();
+                  }}
                   disabled={loading}
                   activeOpacity={0.85}
                   style={{ marginTop: 12, height: 46, borderRadius: 10, borderWidth: 1, borderColor: '#E3D8D2', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: loading ? 0.6 : 1 }}

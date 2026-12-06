@@ -1,14 +1,13 @@
-import React from 'react';
-import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import { useAuth } from '../context/AuthContext';
 import LoginScreen from '../screens/auth/LoginScreen';
 import DashboardKasirScreen from '../screens/kasir/DashboardKasirScreen';
-import DashboardOwnerScreen from '../screens/owner/DashboardOwner';
-import PengeluaranScreen from '../screens/owner/PengeluaranScreen';
-import LaporanKeuanganScreen from '../screens/owner/LaporanKeuanganScreen';
 import DetailTransaksiScreen from '../screens/kasir/DetailTransaksiScreen';
-import { useAuth } from '../context/AuthContext';
+import DashboardOwnerScreen from '../screens/owner/DashboardOwner';
+import LaporanKeuanganScreen from '../screens/owner/LaporanKeuanganScreen';
+import PengeluaranScreen from '../screens/owner/PengeluaranScreen';
 
 const Stack = createNativeStackNavigator();
 

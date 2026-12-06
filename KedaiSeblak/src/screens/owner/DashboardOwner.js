@@ -19,6 +19,7 @@ import TabStok from '../../components/owner/tabs/TabStok';
 import PengeluaranScreen from './PengeluaranScreen';
 import LaporanKeuanganScreen from './LaporanKeuanganScreen';
 import KelolaKasirScreen from './KelolaKasirScreen';
+import PrediksiScreen from './PrediksiScreen';
 
 import { useKasir } from '../../context/KasirContext';
 
@@ -119,7 +120,7 @@ const convertStockUnit = (jumlah, satuanBeli, satuanStok) => {
   return null;
 };
 
-export default function DashboardOwnerScreen() {
+export default function DashboardOwnerScreen({ navigation }) {
   const { width } = useWindowDimensions();
 
   const {
@@ -730,6 +731,9 @@ export default function DashboardOwnerScreen() {
       case 'laporan_keuangan':
         return 'Owner Portal · Laporan Keuangan';
 
+      case 'prediksi':
+        return 'Owner Portal · Prediksi Permintaan AI';
+
       default:
         return 'Owner Portal · Kedai Seblak Prasmanan';
     }
@@ -797,6 +801,10 @@ export default function DashboardOwnerScreen() {
         ) : activeTab === 'laporan_keuangan' ? (
           <View style={styles.embeddedTabContainer}>
             <LaporanKeuanganScreen isEmbedded={true} />
+          </View>
+        ) : activeTab === 'prediksi' ? (
+          <View style={styles.embeddedTabContainer}>
+            <PrediksiScreen isEmbedded={true} />
           </View>
         ) : (
           <View style={styles.tabContent}>
@@ -875,3 +883,6 @@ const styles = StyleSheet.create({
     height: '100%',
   },
 });
+
+
+

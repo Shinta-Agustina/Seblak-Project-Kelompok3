@@ -61,8 +61,8 @@ export default function ReceiptModal({
       }
     }
     Alert.alert(
-      'Mencetak Struk Kasir',
-      `Struk ${orderNumber} (${tableNo})\nTotal: ${formatCurrency(totalPrice)}\nMetode: ${paymentMethod}\n\nBerhasil dicetak ke Printer Kasir Thermal 58mm!`
+      'Simulasi Cetak Struk',
+      `Struk ${orderNumber} (${tableNo})\nTotal: ${formatCurrency(totalPrice)}\nMetode: ${paymentMethod}\n\n[Mode Simulasi] Cetak ke Printer Thermal 58mm hanya disimulasikan (belum terhubung ke printer fisik).`
     );
     if (onPrint) onPrint();
   };
@@ -233,7 +233,13 @@ export default function ReceiptModal({
             </View>
           </ScrollView>
 
-          {/* Action Buttons: Cetak Struk & Pesanan Baru */}
+          {/* Action Buttons: Cetak Struk (Simulasi) & Pesanan Baru */}
+          <View style={styles.simulasiNoteRow}>
+            <Ionicons name="information-circle-outline" size={14} color="#8D7B70" />
+            <Text style={styles.simulasiNoteText}>
+              Mode simulasi: belum terhubung ke printer thermal fisik.
+            </Text>
+          </View>
           <View style={styles.actionsRow}>
             <TouchableOpacity
               style={styles.printBtn}
@@ -241,7 +247,7 @@ export default function ReceiptModal({
               activeOpacity={0.8}
             >
               <Ionicons name="print-outline" size={18} color="#FFFFFF" />
-              <Text style={styles.printBtnText}>Cetak Struk</Text>
+              <Text style={styles.printBtnText}>Cetak (Simulasi)</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -480,6 +486,22 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#8D7B70',
     marginTop: 1,
+  },
+  simulasiNoteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: '#FAF5F1',
+    borderTopWidth: 1,
+    borderTopColor: '#EDE5DF',
+  },
+  simulasiNoteText: {
+    fontSize: 11,
+    color: '#8D7B70',
+    fontWeight: '600',
   },
   actionsRow: {
     flexDirection: 'row',

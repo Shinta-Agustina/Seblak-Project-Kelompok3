@@ -7,7 +7,10 @@ import {
     ScrollView,
     useWindowDimensions,
     TouchableOpacity,
+    Platform,
 } from 'react-native';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useKasir } from '../../context/KasirContext';
 import formatCurrency from '../../utils/formatCurrency';
@@ -211,11 +214,61 @@ export default function LaporanPenjualanHarian() {
         .map((t) => ({ label: t.nama, value: t.jumlah, display: `${t.jumlah} porsi` }));
     const maxTopping = Math.max(...toppingRankings.map((t) => t.value), 1);
 
-    const handleExport = () => {
-        Alert.alert(
-            'Ekspor Laporan Berhasil',
-            'Data rekap transaksi dan omzet kasir telah diunduh dalam format rekap Excel/PDF.'
-        );
+    const handleExport = async () => {
+        try {
+            const rowsHtml = transactions
+                .map(
+                    (trx, idx) => `
+                <tr>
+                    <td style="padding:6px 8px;border-bottom:1px solid #eee;">${idx + 1}</td>
+                    <td style="padding:6px 8px;border-bottom:1px solid #eee;">${trx.orderNo || trx.no || '-'}</td>
+                    <td style="padding:6px 8px;border-bottom:1px solid #eee;">${trx.kasir || namaKasirBertugas}</td>
+                    <td style="padding:6px 8px;border-bottom:1px solid #eee;">${trx.metode || '-'}</td>
+                    <td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right;">${formatCurrency(trx.total || 0)}</td>
+                </tr>`
+                )
+                .join('');
+            const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8" /><title>Laporan Penjualan Harian</title></head>
+<body style="font-family:sans-serif;padding:20px;color:#2C1810;">
+  <h2 style="margin:0;">Laporan Penjualan Harian - Seblak Prasmanan</h2>
+  <p style="margin:4px 0 16px;color:#6F5C53;">${todayFormatted} | Kasir: ${namaKasirBertugas}</p>
+  <p><strong>Total Omzet:</strong> ${formatCurrency(totalOmzet)} (${transactions.length} transaksi lunas)</p>
+  <p>Tunai: ${formatCurrency(totalTunai)} | QRIS: ${formatCurrency(totalQRIS)} | E-Wallet: ${formatCurrency(totalEWallet)}</p>
+  <table style="width:100%;border-collapse:collapse;margin-top:12px;">
+    <thead>
+      <tr style="background:#52141D;color:#fff;text-align:left;">
+        <th style="padding:8px;">No</th>
+        <th style="padding:8px;">No. Order</th>
+        <th style="padding:8px;">Kasir</th>
+        <th style="padding:8px;">Metode</th>
+        <th style="padding:8px;text-align:right;">Total</th>
+      </tr>
+    </thead>
+    <tbody>${rowsHtml || '<tr><td colspan="5" style="padding:12px;text-align:center;">Belum ada transaksi.</td></tr>'}</tbody>
+  </table>
+</body>
+</html>`;
+
+            if (Platform.OS === 'web') {
+                await Print.printAsync({ html });
+                return;
+            }
+            const { uri } = await Print.printToFileAsync({ html });
+            if (await Sharing.isAvailableAsync()) {
+                await Sharing.shareAsync(uri, {
+                    UTI: '.pdf',
+                    mimeType: 'application/pdf',
+                    dialogTitle: 'Bagikan Laporan Penjualan Harian (PDF)',
+                });
+            } else {
+                await Print.printAsync({ html });
+            }
+        } catch (err) {
+            console.error('Gagal ekspor laporan penjualan:', err);
+            Alert.alert('Gagal Ekspor', 'Terjadi kesalahan saat membuat laporan PDF.');
+        }
     };
 
     return (

@@ -192,162 +192,174 @@ export async function getCurrentSession() {
 
 // Login Google (Supabase OAuth)
 // Mendukung Web (redirect browser) dan Mobile / Expo Go / BlueStacks (WebBrowser AuthSession)
+
 export async function signInWithGoogle() {
+  console.log('[Google Auth] FUNGSI DIPANGGIL');
+
+  // =========================
+  // LOGIN WEB (TETAP)
+  // =========================
   if (Platform.OS === 'web') {
-    const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
+    const redirectTo =
+      typeof window !== 'undefined'
+        ? window.location.origin
+        : undefined;
+
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo,
+        queryParams: {
+          prompt: 'select_account',
+        },
       },
     });
+
     if (error) throw new Error(pesanAuth(error));
-    return null; // Browser berpindah ke Google OAuth, sesi dipulihkan saat kembali
+    return null;
   }
 
-  // Native: Expo Go, BlueStacks, Android & iOS
+  // =========================
+  // LOGIN ANDROID / EXPO GO
+  // =========================
   try {
     WebBrowser.maybeCompleteAuthSession();
-  } catch { }
+  } catch {}
 
-  // Buat deep link dinamis yang akurat untuk Expo Go atau standalone APK.
-  // Cadangan memakai Linking.createURL (bukan IP yang ditulis mati), supaya
-  // selalu mengikuti jaringan/IP/port Metro yang sedang aktif.
-  let redirectUrl;
-  try {
-    // 1. Deteksi IP & Port Metro aktif dari scriptURL React Native (paling akurat di development)
-    const scriptURL = NativeModules?.SourceCode?.scriptURL || '';
-    const match = /https?:\/\/([^/:]+)(?::(\d+))?/.exec(scriptURL);
-    if (match && match[1]) {
-      const ip = match[1];
-      const port = match[2] || '8081';
-      if (ip === '10.0.2.2' || ip === '127.0.0.1' || ip === 'localhost') {
-        redirectUrl = Linking.createURL('auth/callback');
-      } else {
-        redirectUrl = `exp://${ip}:${port}/--/auth/callback`;
-      }
-    } else {
-      // 2. Deteksi dari Constants linkingUri atau hostUri
-      const linkingUri = String(Constants.linkingUri || '');
-      if (linkingUri.startsWith('exp://')) {
-        const clean = linkingUri.replace(/\/--.*$/, '').replace(/\/$/, '');
-        redirectUrl = `${clean}/--/auth/callback`;
-      } else {
-        const host =
-          Constants.expoConfig?.hostUri ||
-          Constants.manifest?.debuggerHost ||
-          Constants.manifest2?.extra?.expoGo?.debuggerHost;
-        if (host) {
-          redirectUrl = `exp://${host}/--/auth/callback`;
-        } else {
-          redirectUrl = Linking.createURL('auth/callback');
-        }
-      }
-    }
-  } catch {
-    redirectUrl = Linking.createURL('auth/callback');
-  }
+  const hostUri =
+    Constants.expoConfig?.hostUri ||
+    Constants.manifest?.debuggerHost ||
+    Constants.manifest2?.extra?.expoGo?.debuggerHost;
 
-  // Jika hasil bukan URL valid atau berisi tripel slash kedaiseblak:///
-  if (!redirectUrl || redirectUrl.includes('kedaiseblak:///') || redirectUrl === 'kedaiseblak://') {
-    redirectUrl = Linking.createURL('auth/callback');
-  }
+  const redirectUrl = hostUri
+    ? `exp://${hostUri}/--/auth/callback`
+    : Linking.createURL('auth/callback');
 
-  console.log('[Google Auth] Memulai OAuth dengan Redirect URL:', redirectUrl);
+  console.log('[Google Auth] Redirect URL:', redirectUrl);
 
-  const isAndroid = Platform.OS === 'android';
-
-  // Reset koneksi Custom Tab sebelum mulai. Di Android, dismissBrowser /
-  // dismissAuthSession tidak menutup apa pun, jadi yang dipakai coolDownAsync.
-  if (isAndroid) {
-    try { await WebBrowser.coolDownAsync(); } catch { }
-  }
-
+  // Meminta URL OAuth ke Supabase
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
       redirectTo: redirectUrl,
       skipBrowserRedirect: true,
-      // Selalu tampilkan pilihan akun agar halaman Google dimuat segar.
-      queryParams: { prompt: 'select_account' },
+      queryParams: {
+        prompt: 'select_account consent',
+      },
     },
   });
+
   if (error) throw new Error(pesanAuth(error));
-  if (!data?.url) throw new Error('URL autentikasi Google tidak ditemukan dari Supabase.');
 
-  // Parameter unik supaya Chrome tidak memakai ulang halaman yang tersimpan di cache.
-  // Kalau Supabase menolaknya, ganti baris ini menjadi: const authUrl = data.url;
-  const authUrl = `${data.url}${data.url.includes('?') ? '&' : '?'}_t=${Date.now()}`;
-
-  if (isAndroid) {
-    try { await WebBrowser.warmUpAsync(); } catch { }
+  if (!data?.url) {
+    throw new Error('URL autentikasi Google tidak ditemukan.');
   }
 
-  let result;
-  try {
-    result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
-  } finally {
-    // Lepas koneksi Custom Tab setelah selesai, apa pun hasilnya.
-    if (isAndroid) {
-      try { await WebBrowser.coolDownAsync(); } catch { }
-    }
+  // Membuka halaman OAuth
+  const hasilBrowser = await WebBrowser.openAuthSessionAsync(
+    data.url,
+    redirectUrl
+  );
+
+  console.log('[Google Auth] HASIL BROWSER:', hasilBrowser.type);
+
+  // Memeriksa hasil browser
+  if (hasilBrowser.type !== 'success' || !hasilBrowser.url) {
+    throw new Error(
+      'Login Google dibatalkan atau callback tidak diterima.'
+    );
   }
 
-  // Jangan cetak result.url, isinya token login.
-  console.log('[Google Auth] Hasil browser session:', result.type);
+  // =========================
+  // MEMBACA CALLBACK
+  // =========================
+  const callbackUrl = hasilBrowser.url;
+  const urlObj = new URL(callbackUrl);
 
-  // Di Android, Custom Tab kadang tetap menutupi app setelah redirect sukses.
-  // Membuka deep link ke app sendiri membawa Expo Go ke depan dan menutupi tab itu.
-  if (isAndroid && result.type === 'success') {
-    try { await Linking.openURL(Linking.createURL('/')); } catch { }
+  const queryParams = new URLSearchParams(urlObj.search);
+  const hashParams = new URLSearchParams(
+    urlObj.hash.replace(/^#/, '')
+  );
+
+  const code =
+    queryParams.get('code') || hashParams.get('code');
+
+  const accessToken =
+    queryParams.get('access_token') ||
+    hashParams.get('access_token');
+
+  const refreshToken =
+    queryParams.get('refresh_token') ||
+    hashParams.get('refresh_token');
+
+  const errorDescription =
+    queryParams.get('error_description') ||
+    hashParams.get('error_description') ||
+    queryParams.get('error') ||
+    hashParams.get('error');
+
+  if (errorDescription) {
+    throw new Error(errorDescription);
   }
 
-  if (result.type !== 'success' || !result.url) {
-    throw new Error('Login Google dibatalkan atau tidak selesai.');
-  }
-
-  const url = result.url;
-  const matchCode = /[?&]code=([^&#]+)/.exec(url);
-  const code = matchCode ? decodeURIComponent(matchCode[1]) : null;
-
-  const matchAccess = /[?&#]access_token=([^&#]+)/.exec(url);
-  const accessToken = matchAccess ? decodeURIComponent(matchAccess[1]) : null;
-
-  const matchRefresh = /[?&#]refresh_token=([^&#]+)/.exec(url);
-  const refreshToken = matchRefresh ? decodeURIComponent(matchRefresh[1]) : null;
-
+  // =========================
+  // MEMBUAT SESSION
+  // =========================
   let authUser = null;
+
   if (code) {
-    const { data: sess, error: exErr } = await supabase.auth.exchangeCodeForSession(code);
-    if (exErr) throw new Error(pesanAuth(exErr));
-    authUser = sess?.user;
+    const { data: sessionData, error: exchangeError } =
+      await supabase.auth.exchangeCodeForSession(code);
+
+    if (exchangeError) throw exchangeError;
+
+    authUser = sessionData?.user;
   } else if (accessToken && refreshToken) {
-    const { data: sess, error: setErr } = await supabase.auth.setSession({
-      access_token: accessToken,
-      refresh_token: refreshToken,
-    });
-    if (setErr) throw new Error(pesanAuth(setErr));
-    authUser = sess?.user;
+    const { data: sessionData, error: sessionError } =
+      await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+
+    if (sessionError) throw sessionError;
+
+    authUser = sessionData?.user;
   } else {
-    const detail = bacaErrorUrl(url);
-    throw new Error(detail ? pesanAuth({ message: detail }) : 'Kode atau token login Google tidak ditemukan.');
+    throw new Error(
+      bacaErrorUrl(callbackUrl) ||
+        'Kode atau token Google tidak ditemukan.'
+    );
+  }
+
+  // Memastikan user tersedia
+  if (!authUser) {
+    const { data: userData, error: userError } =
+      await supabase.auth.getUser();
+
+    if (userError) throw userError;
+
+    authUser = userData?.user;
   }
 
   if (!authUser) {
-    const { data: cur } = await supabase.auth.getUser();
-    authUser = cur?.user;
+    throw new Error('Sesi login Google tidak ditemukan.');
   }
 
-  if (!authUser) throw new Error('Gagal memproses sesi login Google.');
+  // =========================
+  // SINKRONISASI PROFIL
+  // =========================
+  const profile = await syncOrCreateProfile(authUser);
 
-  try {
-    const profile = await syncOrCreateProfile(authUser);
-    assertActive(profile);
-    // Sertakan session agar AuthContext menyimpan state session dengan benar
-    const { data: cur } = await supabase.auth.getSession();
-    return { user: authUser, profile, session: cur?.session || null };
-  } catch (e) {
-    await supabase.auth.signOut();
-    throw e;
-  }
+  assertActive(profile);
+
+  const { data: currentSession, error: sessionCheckError } =
+    await supabase.auth.getSession();
+
+  if (sessionCheckError) throw sessionCheckError;
+
+  return {
+    user: authUser,
+    profile,
+    session: currentSession?.session || null,
+  };
 }

@@ -112,6 +112,11 @@ export default function Sidebar({
       label: 'Laporan Keuangan',
       icon: 'assessment',
     },
+    {
+      id: 'prediksi',
+      label: 'Prediksi AI',
+      icon: 'analytics',
+    },
   ];
 
   const menuItems = isOwner

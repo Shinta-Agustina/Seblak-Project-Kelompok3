@@ -24,17 +24,16 @@ export default function PreviewLaporanModal({
   onClose,
   reportData,
 }) {
+  const [isDownloading, setIsDownloading] = useState(false);
+
   if (!reportData) return null;
 
   const {
-    periodeLabel = '16 Oktober 2026',
-    tanggalCetak = '16 Oktober 2026',
-    summary = { omzet: 3420000, pengeluaran: 1060000, labaBersih: 2360000 },
+    periodeLabel = 'Periode Terpilih',
+    summary = { omzet: 0, pengeluaran: 0, labaBersih: 0 },
     pemasukan = [],
     pengeluaran = [],
   } = reportData;
-
-  const [isDownloading, setIsDownloading] = useState(false);
 
   // Fungsi generate HTML string untuk cetak & unduh PDF
   // Catatan penting instruksi user:
@@ -315,21 +314,19 @@ export default function PreviewLaporanModal({
       setIsDownloading(true);
       const html = generateReportHtml();
       if (Platform.OS === 'web') {
-        const blob = new Blob([html], { type: 'text/html' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Laporan_Keuangan_${periodeLabel.replace(/\s+/g, '_')}.html`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        await handlePrint();
       } else {
         const { uri } = await Print.printToFileAsync({ html });
-        await Sharing.shareAsync(uri, {
-          UTI: '.pdf',
-          mimeType: 'application/pdf',
-        });
+        const canShare = await Sharing.isAvailableAsync();
+        if (canShare) {
+          await Sharing.shareAsync(uri, {
+            UTI: '.pdf',
+            mimeType: 'application/pdf',
+            dialogTitle: `Bagikan Laporan Keuangan - ${periodeLabel}`,
+          });
+        } else {
+          await Print.printAsync({ html });
+        }
       }
     } catch (err) {
       console.error('Gagal download PDF:', err);
@@ -540,6 +537,18 @@ export default function PreviewLaporanModal({
             >
               <Ionicons name="print-outline" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
               <Text style={styles.btnCetakBottomText}>Cetak</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.btnCetakBottom}
+              onPress={handleDownloadPDF}
+              disabled={isDownloading}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="share-outline" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
+              <Text style={styles.btnCetakBottomText}>
+                {isDownloading ? 'Memproses...' : 'Bagikan PDF'}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -781,3 +790,4 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
 });
+

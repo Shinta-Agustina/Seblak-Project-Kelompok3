@@ -523,7 +523,7 @@ export default function LaporanKeuanganScreen({ isEmbedded = false, navigation }
       <PreviewLaporanModal
         visible={previewModalVisible}
         onClose={() => setPreviewModalVisible(false)}
-        reportData={reportData}
+        reportData={{ ...reportData, periodeLabel: currentSelectorText }}
       />
     </View>
   );
