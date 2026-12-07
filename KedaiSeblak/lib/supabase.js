@@ -33,7 +33,7 @@ export const supabase = createClient(
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: Platform.OS === 'web',
-      flowType: Platform.OS === 'web' ? 'pkce' : 'implicit',
+      flowType: 'pkce',
     },
   }
 );

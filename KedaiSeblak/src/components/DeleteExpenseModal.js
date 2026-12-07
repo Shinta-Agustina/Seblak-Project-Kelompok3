@@ -4,7 +4,7 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableWithoutFeedback,
+  Pressable,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import CustomButton from './CustomButton';
@@ -22,64 +22,71 @@ export default function DeleteExpenseModal({
   return (
     <Modal
       visible={visible}
-      transparent={true}
+      transparent
       animationType="fade"
       onRequestClose={onClose}
+      statusBarTranslucent
     >
-      <TouchableWithoutFeedback onPress={onClose}>
-        <View style={styles.modalOverlay}>
-          <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
-            <View style={styles.dialogCard}>
-              {/* Trash Icon Circle */}
-              <View style={styles.trashCircle}>
-                <Ionicons name="trash-outline" size={32} color="#F59E0B" />
-              </View>
+      <Pressable
+        style={styles.modalOverlay}
+        onPress={onClose}
+      >
+        <Pressable
+          style={styles.dialogCard}
+          onPress={(event) => event.stopPropagation()}
+        >
+          <View style={styles.trashCircle}>
+            <Ionicons
+              name="trash-outline"
+              size={32}
+              color="#F59E0B"
+            />
+          </View>
 
-              {/* Title */}
-              <Text style={styles.title}>Hapus Pengeluaran?</Text>
+          <Text style={styles.title}>
+            Hapus Pengeluaran?
+          </Text>
 
-              {/* Confirmation Text */}
-              <Text style={styles.description}>
-                Apakah Anda yakin ingin menghapus data pengeluaran ini?
+          <Text style={styles.description}>
+            Apakah Anda yakin ingin menghapus data pengeluaran ini?
+          </Text>
+
+          <View style={styles.itemBadgeCard}>
+            <Text style={styles.itemTitle} numberOfLines={1}>
+              {item.keterangan}
+            </Text>
+
+            <Text style={styles.itemDetail}>
+              {item.waktu} · {item.jumlah} {item.satuan} ·{' '}
+              <Text style={styles.itemTotal}>
+                {formatCurrency(item.total)}
               </Text>
+            </Text>
+          </View>
 
-              {/* Item Info Card */}
-              <View style={styles.itemBadgeCard}>
-                <Text style={styles.itemTitle} numberOfLines={1}>
-                  {item.keterangan}
-                </Text>
-                <Text style={styles.itemDetail}>
-                  {item.waktu} · {item.jumlah} {item.satuan} ·{' '}
-                  <Text style={styles.itemTotal}>
-                    {formatCurrency(item.total)}
-                  </Text>
-                </Text>
-              </View>
+          <Text style={styles.subWarning}>
+            Data yang dihapus akan otomatis memperbarui total pengeluaran.
+          </Text>
 
-              <Text style={styles.subWarning}>
-                Data yang dihapus akan otomatis memperbarui total pengeluaran.
-              </Text>
+          <View style={styles.buttonRow}>
+            <CustomButton
+              title="Batal"
+              variant="outline"
+              onPress={onClose}
+              disabled={loading}
+              style={styles.actionBtn}
+            />
 
-              {/* Action Buttons */}
-              <View style={styles.buttonRow}>
-                <CustomButton
-                  title="Batal"
-                  variant="outline"
-                  onPress={onClose}
-                  style={styles.actionBtn}
-                />
-                <CustomButton
-                  title="Hapus"
-                  variant="primary"
-                  loading={loading}
-                  onPress={onConfirm}
-                  style={[styles.actionBtn, styles.deleteBtn]}
-                />
-              </View>
-            </View>
-          </TouchableWithoutFeedback>
-        </View>
-      </TouchableWithoutFeedback>
+            <CustomButton
+              title="Hapus"
+              variant="primary"
+              loading={loading}
+              onPress={onConfirm}
+              style={[styles.actionBtn, styles.deleteBtn]}
+            />
+          </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }
@@ -99,10 +106,6 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 380,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 10,
     elevation: 8,
   },
   trashCircle: {

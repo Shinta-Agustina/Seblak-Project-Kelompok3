@@ -112,7 +112,7 @@ export default function RiwayatTransaksiScreen({
   const [activeMethod, setActiveMethod] = useState('Semua');
   const [currentPage, setCurrentPage] = useState(1);
   const [filterModalVisible, setFilterModalVisible] = useState(false);
-  const [dateFilterMode, setDateFilterMode] = useState('all');
+  const [dateFilterMode, setDateFilterMode] = useState('today');
 
   const today = new Date();
 

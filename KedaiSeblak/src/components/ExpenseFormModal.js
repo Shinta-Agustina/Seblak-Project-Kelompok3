@@ -639,7 +639,7 @@ export default function ExpenseFormModal({
                           style={styles.textInput}
                           value={satuan}
                           onChangeText={setSatuan}
-                          placeholder="kg / pcs"
+                          placeholder="kg / pack"
                         />
                       </View>
                     </View>

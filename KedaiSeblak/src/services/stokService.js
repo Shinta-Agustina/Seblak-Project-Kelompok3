@@ -7,7 +7,18 @@
 export async function getStocks() {
   const { data, error } = await supabase
     .from('stok_bahan')
-    .select('*')
+    .select(`
+  id,
+  nama_bahan,
+  kategori,
+  stok,
+  stok_minimum,
+  satuan,
+  harga_satuan,
+  harga_jual,
+  isi_per_pack,
+  foto_url
+`)
     .order('nama_bahan', { ascending: true });
 
   if (error) throw error;
@@ -54,7 +65,16 @@ export async function getStockMovements({ limit = 1000 } = {}) {
   // Ambil data mutasi stok.
   const { data: movements, error } = await supabase
     .from('mutasi_stok')
-    .select('*')
+    .select(`
+  id,
+  stok_id,
+  transaksi_id,
+  pengeluaran_id,
+  created_at,
+  jumlah,
+  tipe,
+  keterangan
+`)
     .order('created_at', { ascending: false })
     .limit(safeLimit);
 
@@ -209,6 +229,7 @@ export async function updateStock(id, values = {}) {
     'stok_minimum',
     'harga_satuan',
     'harga_jual',
+    'isi_per_pack',
   ];
 
   allowedFields.forEach((key) => {
@@ -232,13 +253,15 @@ export async function updateStock(id, values = {}) {
     'stok_minimum',
     'harga_satuan',
     'harga_jual',
+    'isi_per_pack',
   ].forEach((key) => {
     if (patch[key] !== undefined) {
       patch[key] = Number(patch[key]);
 
       if (
         !Number.isFinite(patch[key]) ||
-        patch[key] < 0
+        patch[key] < 0 ||
+        (key === 'isi_per_pack' && patch[key] === 0)
       ) {
         throw new Error(`${key} tidak valid.`);
       }

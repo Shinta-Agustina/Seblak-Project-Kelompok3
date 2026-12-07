@@ -61,7 +61,7 @@ export async function fetchProfile(userId) {
   try {
     const { data, error } = await supabase
       .from('profiles')
-      .select('*')
+      .select('id, nama, role, status')
       .eq('id', userId)
       .maybeSingle();
     if (error) {
@@ -224,7 +224,7 @@ export async function signInWithGoogle() {
   // =========================
   try {
     WebBrowser.maybeCompleteAuthSession();
-  } catch {}
+  } catch { }
 
   const isExpoGo =
     Constants.executionEnvironment === ExecutionEnvironment.StoreClient ||
@@ -240,6 +240,7 @@ export async function signInWithGoogle() {
       ? `exp://${hostUri}/--/auth/callback`
       : Linking.createURL('auth/callback');
 
+  console.log('[Google Auth] Execution Environment:', Constants.executionEnvironment);
   console.log('[Google Auth] Redirect URL:', redirectUrl);
 
   // Meminta URL OAuth ke Supabase
@@ -255,6 +256,11 @@ export async function signInWithGoogle() {
   });
 
   if (error) throw new Error(pesanAuth(error));
+
+  console.log(
+    '[Google Auth] Redirect tujuan dari Supabase:',
+    data?.url ? new URL(data.url).searchParams.get('redirect_to') : null
+  );
 
   if (!data?.url) {
     throw new Error('URL autentikasi Google tidak ditemukan.');
@@ -332,7 +338,7 @@ export async function signInWithGoogle() {
   } else {
     throw new Error(
       bacaErrorUrl(callbackUrl) ||
-        'Kode atau token Google tidak ditemukan.'
+      'Kode atau token Google tidak ditemukan.'
     );
   }
 

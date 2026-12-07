@@ -1,0 +1,10 @@
+env: load .env
+env: export EXPO_PUBLIC_GOOGLE_MODE EXPO_PUBLIC_SUPABASE_ANON_KEY EXPO_PUBLIC_SUPABASE_URL
+Starting project at D:\Seblak-Project-Kelompok3\KedaiSeblak
+React Compiler enabled
+Starting Metro Bundler
+
+warning: Bundler cache is empty, rebuilding (this may take a minute)
+Waiting on http://localhost:8081
+
+Logs for your project will appear below.

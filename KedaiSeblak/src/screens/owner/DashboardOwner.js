@@ -76,45 +76,33 @@ const parseRupiah = (value) => {
 };
 
 // Konversi satuan pembelian ke satuan inventaris stok.
-const convertStockUnit = (jumlah, satuanBeli, satuanStok) => {
+const convertStockUnit = (jumlah, satuanBeli, satuanStok, isiPerPack = null) => {
   const qty = parseQuantity(jumlah);
+  const beli = String(satuanBeli || '').trim().toLowerCase();
+  const stok = String(satuanStok || '').trim().toLowerCase();
 
-  const beli = String(satuanBeli || '')
-    .trim()
-    .toLowerCase();
-
-  const stok = String(satuanStok || '')
-    .trim()
-    .toLowerCase();
-
+  if (qty <= 0) return null;
   if (beli === stok) return qty;
 
-  if (
-    ['gram', 'gr', 'g'].includes(beli) &&
-    stok === 'kg'
-  ) {
+  if (['pack', 'pak'].includes(beli) && stok === 'pcs') {
+    const isi = parseQuantity(isiPerPack);
+    return isi > 0 ? qty * isi : null;
+  }
+
+  if (['gram', 'gr', 'g'].includes(beli) && stok === 'kg') {
     return qty / 1000;
   }
 
-  if (
-    beli === 'kg' &&
-    ['gram', 'gr', 'g'].includes(stok)
-  ) {
+  if (beli === 'kg' && ['gram', 'gr', 'g'].includes(stok)) {
     return qty * 1000;
   }
 
-  if (
-    ['liter', 'l'].includes(beli) &&
-    ['ml', 'mililiter'].includes(stok)
-  ) {
-    return qty * 1000;
-  }
-
-  if (
-    ['ml', 'mililiter'].includes(beli) &&
-    ['liter', 'l'].includes(stok)
-  ) {
+  if (['ml', 'mililiter'].includes(beli) && stok === 'liter') {
     return qty / 1000;
+  }
+
+  if (beli === 'liter' && ['ml', 'mililiter'].includes(stok)) {
+    return qty * 1000;
   }
 
   return null;
@@ -305,6 +293,7 @@ export default function DashboardOwnerScreen({ navigation }) {
                 : null,
 
             foto:
+              r.foto_url ||
               matchingExpense?.fotoItem ||
               matchingExpense?.foto_item ||
               null,
@@ -383,26 +372,29 @@ export default function DashboardOwnerScreen({ navigation }) {
         (item) => String(item.id) === String(updatedItem.id)
       );
 
-      await updateStock(updatedItem.id, {
-        nama_bahan: updatedItem.nama,
-        kategori: updatedItem.kategori,
-        satuan: updatedItem.satuan,
-        stok_minimum: Number(updatedItem.minimum || 0),
-        harga_satuan: Number(updatedItem.hargaBeli || 0),
+      isiPerPack:
+      r.isi_per_pack != null ? Number(r.isi_per_pack) : null,
 
-        harga_jual: Number(
-          updatedItem.hargaJual ??
-          updatedItem.harga_jual ??
-          current?.hargaJual ??
-          0
-        ),
+        await updateStock(updatedItem.id, {
+          nama_bahan: updatedItem.nama,
+          kategori: updatedItem.kategori,
+          satuan: updatedItem.satuan,
+          stok_minimum: Number(updatedItem.minimum || 0),
+          harga_satuan: Number(updatedItem.hargaBeli || 0),
 
-        jumlah_per_porsi:
-          updatedItem.jumlahPerPorsi ??
-          updatedItem.jumlah_per_porsi ??
-          current?.jumlahPerPorsi ??
-          null,
-      });
+          harga_jual: Number(
+            updatedItem.hargaJual ??
+            updatedItem.harga_jual ??
+            current?.hargaJual ??
+            0
+          ),
+
+          jumlah_per_porsi:
+            updatedItem.jumlahPerPorsi ??
+            updatedItem.jumlah_per_porsi ??
+            current?.jumlahPerPorsi ??
+            null,
+        });
 
       if (
         current &&
@@ -437,58 +429,92 @@ export default function DashboardOwnerScreen({ navigation }) {
   // TAMBAH PENGELUARAN
   // ==========================================
 
+
   const handleAddExpense = async (newExpense) => {
     try {
       const qty = parseQuantity(newExpense.jumlah);
-
       const total = parseRupiah(
         newExpense.total ?? newExpense.nominal
       );
 
-      if (qty <= 0) {
-        throw new Error('Jumlah pembelian harus lebih dari 0.');
+      const namaBahan = String(
+        newExpense.keterangan || newExpense.nama || ''
+      ).trim();
+
+      const satuanBeli = String(newExpense.satuan || '')
+        .trim()
+        .toLowerCase();
+
+      if (!namaBahan) throw new Error('Nama bahan wajib diisi.');
+      if (qty <= 0) throw new Error('Jumlah pembelian harus lebih dari 0.');
+      if (total <= 0) throw new Error('Total pembelian harus lebih dari 0.');
+
+      const targetItem = stockItems.find(
+        (item) => normalizeName(item.nama) === normalizeName(namaBahan)
+      );
+
+      if (!targetItem) {
+        throw new Error(`Bahan "${namaBahan}" tidak ditemukan di daftar stok.`);
       }
 
-      if (total <= 0) {
-        throw new Error('Total pembelian harus lebih dari Rp 0.');
+      const qtyKonversi = convertStockUnit(
+        qty,
+        satuanBeli,
+        targetItem.satuan,
+        targetItem.isiPerPack
+      );
+
+      if (qtyKonversi === null || qtyKonversi <= 0) {
+        if (['pack', 'pak'].includes(satuanBeli) && targetItem.satuan === 'pcs') {
+          throw new Error(
+            `Isi per pack untuk ${targetItem.nama} belum diatur di Detail Stok Bahan.`
+          );
+        }
+
+        throw new Error(
+          `Satuan ${satuanBeli} tidak dapat dikonversi ke ${targetItem.satuan}.`
+        );
       }
 
-      await createExpense(
+      const expense = await createExpense(
         {
           tanggal:
-            tanggalIndoKeISO(newExpense.tanggalStr) ||
-            undefined,
-
+            tanggalIndoKeISO(newExpense.tanggalStr) || undefined,
           waktu: newExpense.waktu,
           supplier: newExpense.supplier,
           fotoItem: newExpense.fotoItem,
           fotoStruk: newExpense.fotoStruk,
-
-          nama:
-            newExpense.keterangan ||
-            newExpense.nama ||
-            '',
-
+          nama: namaBahan,
           kategori: newExpense.kategori,
           jumlah: qty,
           total,
           harga_satuan: total / qty,
-
           catatan: [
-            `Satuan: ${newExpense.satuan || 'unit'}`,
+            `Satuan: ${satuanBeli}`,
             `Supplier: ${newExpense.supplier || '-'}`,
           ].join('; '),
         },
         user?.id
       );
 
+      const stokId = expense.stok_id || targetItem.id;
+
+      await recordStockMutation({
+        stok_id: stokId,
+        tipe: 'masuk',
+        jumlah: qtyKonversi,
+        keterangan: `Pembelian ${qty} ${satuanBeli} ${namaBahan}`,
+        dibuat_oleh: user?.id,
+        pengeluaran_id: expense.id,
+      });
+
+      await updateStock(stokId, {
+        harga_satuan: total / qtyKonversi,
+      });
+
       await refreshOwnerData();
     } catch (error) {
-      console.error(
-        'Gagal menyimpan pengeluaran:',
-        error.message
-      );
-
+      console.error('Gagal menambahkan pembelian:', error);
       throw error;
     }
   };
@@ -661,15 +687,15 @@ export default function DashboardOwnerScreen({ navigation }) {
       const qtyKonversi = convertStockUnit(
         jumlahMasuk,
         satuanBeli,
-        targetItem.satuan
+        targetItem.satuan,
+        targetItem.isiPerPack
       );
 
-      if (qtyKonversi === null) {
+      if (qtyKonversi === null || qtyKonversi <= 0) {
         Alert.alert(
           'Satuan Tidak Sesuai',
-          `Satuan pembelian (${satuanBeli}) tidak dapat dikonversi ke satuan stok (${targetItem.satuan}).`
+          `Satuan pembelian (${satuanBeli}) tidak dapat dikonversi ke ${targetItem.satuan}. Periksa Isi per pack di Detail Stok Bahan.`
         );
-
         return false;
       }
 
@@ -682,13 +708,14 @@ export default function DashboardOwnerScreen({ navigation }) {
           }`,
 
         dibuat_oleh: user?.id,
+        pengeluaran_id: expense.id,
       });
 
       await refreshOwnerData();
 
       Alert.alert(
         'Penerimaan Berhasil',
-        `${jumlahMasuk} ${satuanBeli} berhasil ditambahkan ke stok.`
+        `${formatJumlah(qtyKonversi)} ${targetItem.satuan} berhasil ditambahkan ke stok.`
       );
 
       return true;

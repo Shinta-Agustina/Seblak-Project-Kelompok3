@@ -1,16 +1,3 @@
-// Lokasi: src/components/owner/StockEditModal.js
-//
-// Modal "Edit Detail Stok Bahan":
-//   - Harga Jual per pcs        -> stok_bahan.harga_jual
-//   - Pemakaian Bahan per pcs   -> resep_menu.jumlah_per_porsi (dalam satuan stok)
-//   - Perkiraan ketersediaan    -> dihitung langsung: stok / pemakaian
-//
-// Props sama dengan StockDetailModal:
-//   visible, item, onClose, onSavePengaturan(item, { hargaJual, jumlahPerPorsi })
-//
-// Field item yang dibaca: nama, sisa, minimum, satuan, hargaJual,
-//   jumlahPerPorsi (dalam satuan stok, mis. 0.05 untuk 50 gram dari stok kg),
-//   foto / image.
 
 import React, { useEffect, useState } from 'react';
 import {
@@ -29,7 +16,6 @@ import { Ionicons } from '@expo/vector-icons';
 
 const COLORS = {
   primary: '#7B1522',
-  primaryDark: '#5E0F1A',
   backdrop: 'rgba(30, 10, 14, 0.55)',
   card: '#FFFFFF',
   text: '#1F1A1A',
@@ -50,17 +36,12 @@ const toNumber = (value, fallback = 0) => {
   const parsed = Number(
     typeof value === 'string' ? value.replace(',', '.') : value
   );
-
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
 const formatJumlah = (value) =>
   toNumber(value).toLocaleString('id-ID', { maximumFractionDigits: 2 });
 
-// Satuan yang diketik pemilik vs satuan stok.
-// Stok kg  -> pemakaian dalam gram (dibagi 1000 saat disimpan).
-// Stok liter -> pemakaian dalam ml.
-// Lainnya -> satuan yang sama dengan stok.
 const getSatuanPakai = (satuanStok) => {
   const satuan = String(satuanStok || 'pcs').trim().toLowerCase();
 
@@ -78,13 +59,8 @@ const getSatuanPakai = (satuanStok) => {
 const getImageSource = (foto) => {
   if (!foto) return null;
   if (typeof foto === 'number') return foto;
-
-  if (typeof foto === 'string') {
-    return foto.trim() ? { uri: foto } : null;
-  }
-
+  if (typeof foto === 'string') return foto.trim() ? { uri: foto } : null;
   if (typeof foto === 'object' && foto.uri) return foto;
-
   return null;
 };
 
@@ -97,6 +73,7 @@ export default function StockEditModal({
   const { width } = useWindowDimensions();
   const compact = width < 480;
 
+  const [isiPerPack, setIsiPerPack] = useState('');
   const [hargaDigits, setHargaDigits] = useState('');
   const [pemakaian, setPemakaian] = useState('');
   const [saving, setSaving] = useState(false);
@@ -105,20 +82,19 @@ export default function StockEditModal({
   const satuanStok = item?.satuan || 'pcs';
   const { label: satuanPakai, faktor } = getSatuanPakai(satuanStok);
 
-  // Isi form setiap kali modal dibuka atau item berganti.
   useEffect(() => {
     if (!visible || !item) return;
 
     const harga = Number(item.hargaJual);
-
-    setHargaDigits(harga > 0 ? String(Math.round(harga)) : '');
-
     const perPorsi = Number(item.jumlahPerPorsi);
 
+    setIsiPerPack(
+      item?.isiPerPack != null ? String(item.isiPerPack) : ''
+    );
+    setHargaDigits(harga > 0 ? String(Math.round(harga)) : '');
     setPemakaian(
       perPorsi > 0 ? String(Number((perPorsi * faktor).toFixed(4))) : ''
     );
-
     setError('');
     setSaving(false);
   }, [visible, item?.id, item?.hargaJual, item?.jumlahPerPorsi, faktor]);
@@ -135,9 +111,10 @@ export default function StockEditModal({
   const pemakaianAngka = toNumber(pemakaian);
   const pemakaianStok = pemakaianAngka / faktor;
 
-  // +1e-9 menghindari 39,9999999 akibat pecahan desimal
   const estimasi =
-    pemakaianStok > 0 ? Math.floor(sisa / pemakaianStok + 1e-9) : 0;
+    pemakaianStok > 0
+      ? Math.floor(sisa / pemakaianStok + 1e-9)
+      : 0;
 
   const hargaTampil = hargaDigits
     ? Number(hargaDigits).toLocaleString('id-ID')
@@ -168,7 +145,6 @@ export default function StockEditModal({
     try {
       await onSavePengaturan(item, {
         hargaJual: harga,
-        // dibulatkan agar 50 gram menjadi tepat 0.05 kg
         jumlahPerPorsi: Number(pemakaianStok.toFixed(6)),
       });
 
@@ -189,12 +165,9 @@ export default function StockEditModal({
     >
       <View style={styles.backdrop}>
         <View style={styles.card}>
-          {/* Header */}
           <View style={styles.header}>
             <Ionicons name="create-outline" size={24} color="#FFFFFF" />
-
             <Text style={styles.headerTitle}>Edit Detail Stok Bahan</Text>
-
             <TouchableOpacity
               onPress={onClose}
               style={styles.closeButton}
@@ -210,7 +183,6 @@ export default function StockEditModal({
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
-            {/* Identitas bahan */}
             <View
               style={[
                 styles.identity,
@@ -236,7 +208,6 @@ export default function StockEditModal({
                 ]}
               >
                 <Text style={styles.smallLabel}>Nama Bahan</Text>
-
                 <Text style={styles.itemName} numberOfLines={2}>
                   {item.nama || 'Tanpa nama'}
                 </Text>
@@ -244,7 +215,6 @@ export default function StockEditModal({
                 <Text style={[styles.smallLabel, { marginTop: 12 }]}>
                   Stok Tersedia
                 </Text>
-
                 <Text style={[styles.stockValue, { color: warnaStok }]}>
                   {formatJumlah(sisa)} {satuanStok}
                 </Text>
@@ -253,45 +223,31 @@ export default function StockEditModal({
 
             <View style={styles.divider} />
 
-            {/* Harga jual per pcs */}
             <View style={styles.fieldHeader}>
-              <Ionicons
-                name="pricetag-outline"
-                size={22}
-                color={COLORS.primary}
-              />
+              <Ionicons name="pricetag-outline" size={22} color={COLORS.primary} />
               <Text style={styles.fieldLabel}>Harga Jual per pcs</Text>
             </View>
 
             <View style={styles.inputRow}>
               <View style={styles.inputWrap}>
                 <Text style={styles.prefix}>Rp</Text>
-
                 <TextInput
                   style={styles.input}
                   value={hargaTampil}
-                  onChangeText={(text) =>
-                    setHargaDigits(text.replace(/\D/g, ''))
-                  }
+                  onChangeText={(text) => setHargaDigits(text.replace(/\D/g, ''))}
                   keyboardType="numeric"
                   placeholder="0"
                   placeholderTextColor="#B9ACA8"
                   editable={!saving}
                 />
               </View>
-
               <View style={styles.addon}>
                 <Text style={styles.addonText}>/ pcs</Text>
               </View>
             </View>
 
-            {/* Pemakaian bahan per pcs */}
             <View style={[styles.fieldHeader, { marginTop: 18 }]}>
-              <Ionicons
-                name="scale-outline"
-                size={22}
-                color={COLORS.primary}
-              />
+              <Ionicons name="scale-outline" size={22} color={COLORS.primary} />
               <Text style={styles.fieldLabel}>Pemakaian Bahan per pcs</Text>
             </View>
 
@@ -309,16 +265,18 @@ export default function StockEditModal({
                   editable={!saving}
                 />
               </View>
-
               <View style={styles.addon}>
                 <Text style={styles.addonText}>{satuanPakai}</Text>
               </View>
             </View>
 
-            {/* Perkiraan ketersediaan */}
+            <Text style={styles.helperText}>
+              Satuan pemakaian mengikuti satuan stok. Untuk stok kg, masukkan
+              pemakaian dalam gram; untuk stok liter, masukkan dalam ml.
+            </Text>
+
             <View style={styles.tip}>
               <Ionicons name="bulb-outline" size={22} color={COLORS.amber} />
-
               {pemakaianAngka > 0 ? (
                 <Text style={styles.tipText}>
                   Dengan {formatJumlah(sisa)} {satuanStok} stok dan pemakaian{' '}
@@ -338,14 +296,9 @@ export default function StockEditModal({
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
-            {/* Tombol */}
             <View style={[styles.actions, compact && { gap: 10 }]}>
               <TouchableOpacity
-                style={[
-                  styles.cancelButton,
-                  compact && { flex: 1 },
-                  saving && { opacity: 0.6 },
-                ]}
+                style={[styles.cancelButton, compact && { flex: 1 }]}
                 onPress={onClose}
                 disabled={saving}
                 activeOpacity={0.8}
@@ -384,7 +337,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 16,
   },
-
   card: {
     width: '100%',
     maxWidth: 600,
@@ -398,8 +350,6 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 10 },
   },
-
-  // Header
   header: {
     backgroundColor: COLORS.primary,
     flexDirection: 'row',
@@ -408,85 +358,69 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingVertical: 18,
   },
-
   headerTitle: {
     flex: 1,
     color: '#FFFFFF',
     fontSize: 20,
     fontWeight: '800',
   },
-
   closeButton: {
     padding: 4,
   },
-
-  // Isi
   body: {
     paddingHorizontal: 24,
     paddingTop: 22,
     paddingBottom: 24,
   },
-
   identity: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 20,
   },
-
   photo: {
     width: 160,
     height: 148,
     borderRadius: 16,
     backgroundColor: COLORS.photoBg,
   },
-
   photoEmpty: {
     alignItems: 'center',
     justifyContent: 'center',
   },
-
   identityInfo: {
     flex: 1,
   },
-
   smallLabel: {
     fontSize: 16,
     color: COLORS.muted,
   },
-
   itemName: {
     fontSize: 32,
     fontWeight: '900',
     color: COLORS.text,
     marginTop: 2,
   },
-
   stockValue: {
     fontSize: 38,
     fontWeight: '900',
     marginTop: 2,
   },
-
   divider: {
     height: 1,
     backgroundColor: COLORS.line,
     marginVertical: 22,
   },
-
-  // Field
   fieldHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     marginBottom: 8,
   },
-
   fieldLabel: {
     fontSize: 18,
     fontWeight: '600',
     color: COLORS.text,
   },
-
   inputRow: {
     flexDirection: 'row',
     alignItems: 'stretch',
@@ -496,21 +430,18 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#FFFFFF',
   },
-
   inputWrap: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
   },
-
   prefix: {
     fontSize: 20,
     fontWeight: '700',
     color: COLORS.text,
     marginRight: 6,
   },
-
   input: {
     flex: 1,
     paddingVertical: 14,
@@ -519,7 +450,6 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     ...Platform.select({ web: { outlineStyle: 'none' }, default: {} }),
   },
-
   addon: {
     minWidth: 78,
     paddingHorizontal: 16,
@@ -529,13 +459,16 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderLeftColor: COLORS.inputBorder,
   },
-
   addonText: {
     fontSize: 18,
     color: COLORS.addonText,
   },
-
-  // Perkiraan
+  helperText: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: COLORS.muted,
+    marginTop: 7,
+  },
   tip: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -546,28 +479,23 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     marginTop: 18,
   },
-
   tipText: {
     flex: 1,
     fontSize: 16,
     lineHeight: 23,
     color: COLORS.text,
   },
-
   tipStrong: {
     fontWeight: '900',
     fontSize: 18,
     color: COLORS.amber,
   },
-
   error: {
     color: COLORS.error,
     fontSize: 14,
     fontWeight: '600',
     marginTop: 12,
   },
-
-  // Tombol
   actions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
@@ -575,7 +503,6 @@ const styles = StyleSheet.create({
     gap: 14,
     marginTop: 24,
   },
-
   cancelButton: {
     paddingHorizontal: 30,
     paddingVertical: 14,
@@ -585,13 +512,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
   },
-
   cancelText: {
     fontSize: 17,
     fontWeight: '800',
     color: COLORS.text,
   },
-
   saveButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -602,7 +527,6 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: COLORS.primary,
   },
-
   saveText: {
     fontSize: 17,
     fontWeight: '800',

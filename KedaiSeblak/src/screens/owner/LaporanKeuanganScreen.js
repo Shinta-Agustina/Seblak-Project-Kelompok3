@@ -37,12 +37,21 @@ export default function LaporanKeuanganScreen({ isEmbedded = false, navigation }
   const [viewMode, setViewMode] = useState('main');
 
   // Tab Periode: 'harian' | 'bulanan' | 'tahunan'
-  const [activeTab, setActiveTab] = useState('bulanan');
+  const [activeTab, setActiveTab] = useState('harian');
 
   // Selector value state
   const [harianDate, setHarianDate] = useState(() => new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }));
-  const [bulananDate, setBulananDate] = useState('Oktober 2026');
-  const [tahunanDate, setTahunanDate] = useState('2026');
+  const [bulananDate, setBulananDate] = useState(() => {
+    const now = new Date();
+    return now.toLocaleDateString('id-ID', {
+      month: 'long',
+      year: 'numeric',
+    });
+  });
+
+  const [tahunanDate, setTahunanDate] = useState(() =>
+    String(new Date().getFullYear())
+  );
 
   // State Modal
   const [datePickerVisible, setDatePickerVisible] = useState(false);
@@ -65,39 +74,162 @@ export default function LaporanKeuanganScreen({ isEmbedded = false, navigation }
   const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     let active = true;
-    const monthMap = { januari: '01', februari: '02', maret: '03', april: '04', mei: '05', juni: '06', juli: '07', agustus: '08', september: '09', oktober: '10', november: '11', desember: '12' };
+
+    const monthMap = {
+      januari: '01',
+      februari: '02',
+      maret: '03',
+      april: '04',
+      mei: '05',
+      juni: '06',
+      juli: '07',
+      agustus: '08',
+      september: '09',
+      oktober: '10',
+      november: '11',
+      desember: '12',
+    };
+
     const parsePeriod = () => {
       if (activeTab === 'harian') {
-        const m = currentSelectorText.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
+        const m = currentSelectorText.match(
+          /(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/
+        );
+
         if (!m) return {};
+
         const mm = monthMap[m[2].toLowerCase()];
-        const day = `${m[3]}-${mm}-${m[1].padStart(2, '0')}`;
-        return { from: day, to: day };
+        if (!mm) return {};
+
+        const day =
+          `${m[3]}-${mm}-${m[1].padStart(2, '0')}`;
+
+        return {
+          startDate: day,
+          endDate: day,
+        };
       }
+
       if (activeTab === 'bulanan') {
-        const m = currentSelectorText.match(/([A-Za-z]+)\s+(\d{4})/);
+        const m = currentSelectorText.match(
+          /([A-Za-z]+)\s+(\d{4})/
+        );
+
         if (!m) return {};
+
         const mm = monthMap[m[1].toLowerCase()];
-        const last = new Date(Number(m[2]), Number(mm), 0).getDate();
-        return { from: `${m[2]}-${mm}-01`, to: `${m[2]}-${mm}-${last}` };
+        if (!mm) return {};
+
+        const last = new Date(
+          Number(m[2]),
+          Number(mm),
+          0
+        ).getDate();
+
+        return {
+          startDate: `${m[2]}-${mm}-01`,
+          endDate: `${m[2]}-${mm}-${String(last).padStart(2, '0')}`,
+        };
       }
+
       const year = String(currentSelectorText).match(/\d{4}/)?.[0];
-      return year ? { from: `${year}-01-01`, to: `${year}-12-31` } : {};
+
+      return year
+        ? {
+          startDate: `${year}-01-01`,
+          endDate: `${year}-12-31`,
+        }
+        : {};
     };
+
     setReportLoading(true);
     setReportError('');
-    getFinancialReport(parsePeriod()).then((data) => {
-      if (!active) return;
-      const pemasukan = data.transaksi.map((r, i) => ({ no: i + 1, waktu: new Date(r.created_at).toLocaleString('id-ID', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }), kasir: r.nama_kasir, totalTransaksi: Number(r.total), metodePembayaran: r.metode_pembayaran, nomor: r.nomor_transaksi }));
-      const pengeluaran = data.pengeluaran.map((r, i) => ({ no: i + 1, tanggal: r.tanggal, waktu: `${String(r.tanggal || '').slice(8, 10)}/${String(r.tanggal || '').slice(5, 7)} ${String(r.waktu || '').slice(0, 5)}`.trim(), nama: r.nama, keterangan: r.nama, supplier: r.supplier || '-', jumlah: r.jumlah, satuan: r.satuan, kategori: r.kategori, total: Number(r.nominal), nominal: Number(r.nominal) }));
-      const byCategory = {};
-      pengeluaran.forEach((r) => { byCategory[r.nama] = (byCategory[r.nama] || 0) + r.total; });
-      const sortedTop = Object.entries(byCategory).map(([nama, nominal]) => ({ nama, nominal })).sort((a, b) => b.nominal - a.nominal).slice(0, 3);
-      const maxTop = sortedTop[0]?.nominal || 1;
-      const topPengeluaran = sortedTop.map((x, i) => ({ ...x, rank: i + 1, proporsi: Math.round((x.nominal / maxTop) * 100) }));
-      setReportData({ summary: { omzet: data.totalOmzet, pengeluaran: data.totalPengeluaran, labaBersih: data.labaBersih }, pemasukan, pengeluaran, topPengeluaran });
-    }).catch((error) => { console.error('Gagal memuat laporan Supabase:', error.message); if (active) setReportError(error.message || 'Gagal memuat laporan.'); }).finally(() => { if (active) setReportLoading(false); });
-    return () => { active = false; };
+
+    getFinancialReport(parsePeriod())
+      .then((data) => {
+        if (!active) return;
+
+        const pemasukan = (data.transaksi || []).map((r, i) => ({
+          no: i + 1,
+          waktu: r.created_at
+            ? new Date(r.created_at).toLocaleString('id-ID', {
+              day: '2-digit',
+              month: '2-digit',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+            : '-',
+          kasir: r.nama_kasir || '-',
+          totalTransaksi: Number(r.total || 0),
+          metodePembayaran: r.metode_pembayaran || '-',
+          nomor: r.nomor_transaksi || '-',
+        }));
+
+        const pengeluaran = (data.pengeluaran || []).map((r, i) => ({
+          no: i + 1,
+          tanggal: r.tanggal,
+          waktu: `${String(r.tanggal || '').slice(8, 10)}/${String(r.tanggal || '').slice(5, 7)} ${String(r.waktu || '').slice(0, 5)}`.trim(),
+          nama: r.nama_pengeluaran || r.nama || 'Tanpa nama',
+          keterangan: r.nama_pengeluaran || r.nama || 'Tanpa nama',
+          supplier: r.supplier || '-',
+          jumlah: Number(r.jumlah || 0),
+          satuan: r.satuan || 'unit',
+          kategori: r.kategori || 'Lainnya',
+          total: Number(r.total ?? r.nominal ?? 0),
+          nominal: Number(r.total ?? r.nominal ?? 0),
+        }));
+
+        const byCategory = {};
+
+        pengeluaran.forEach((r) => {
+          const nama = r.nama || 'Tanpa nama';
+          byCategory[nama] =
+            (byCategory[nama] || 0) + r.total;
+        });
+
+        const sortedTop = Object.entries(byCategory)
+          .map(([nama, nominal]) => ({ nama, nominal }))
+          .sort((a, b) => b.nominal - a.nominal)
+          .slice(0, 3);
+
+        const maxTop = sortedTop[0]?.nominal || 1;
+
+        const topPengeluaran = sortedTop.map((x, i) => ({
+          ...x,
+          rank: i + 1,
+          proporsi: Math.round((x.nominal / maxTop) * 100),
+        }));
+
+        setReportData({
+          summary: {
+            omzet: Number(data.totalPemasukan || 0),
+            pengeluaran: Number(data.totalPengeluaran || 0),
+            labaBersih: Number(data.keuntunganBersih || 0),
+          },
+          pemasukan,
+          pengeluaran,
+          topPengeluaran,
+        });
+      })
+      .catch((error) => {
+        console.error(
+          'Gagal memuat laporan Supabase:',
+          error.message
+        );
+
+        if (active) {
+          setReportError(
+            error.message || 'Gagal memuat laporan.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setReportLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [activeTab, currentSelectorText, reloadKey]);
 
   const handleSelectDate = (newVal) => {

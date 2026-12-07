@@ -119,82 +119,62 @@ export default function LaporanPenjualanHarian() {
         }))
         .filter((t) => t.date);
 
-    // Cari hari terakhir yang memiliki transaksi lunas.
-    const tanggalAcuanKey = lunas.reduce(
-        (acc, t) =>
-            t.date <= hariIniKey && t.date > acc
-                ? t.date
-                : acc,
-        ''
-    ) || hariIniKey;
+    // Laporan selalu menggunakan tanggal hari ini berdasarkan perangkat.
+    const tanggalAcuanKey = hariIniKey;
 
-    // Tampilkan transaksi pada tanggal tersebut.
+    // Ambil transaksi yang tanggalnya benar-benar hari ini.
     const transactions = lunas.filter(
-        (t) => t.date === tanggalAcuanKey
+        (t) => t.date === hariIniKey
     );
 
-    // DEBUG LAPORAN PENJUALAN
-    console.log('DEBUG LAPORAN PENJUALAN:', {
-        role: user?.role,
-        userId: user?.id,
-        kasirId: user?.kasirId,
-
-        jumlahSemuaTransaksi: semuaTransaksi?.length || 0,
-
-        contohTransaksi: (semuaTransaksi || []).slice(0, 3).map((t) => ({
-            id: t.id,
-            kasirId: t.kasirId,
-            kasir: t.kasir,
-            total: t.total,
-            paymentStatus: t.paymentStatus,
-            statusPembayaran: t.statusPembayaran,
-            status: t.status,
-            date: t.date,
-        })),
-
-        jumlahTransaksiLunas: lunas.length,
-        tanggalAcuan: tanggalAcuanKey,
-        jumlahTransaksiLaporan: transactions.length,
-    });
-
-    const adalahHariIni = tanggalAcuanKey === hariIniKey;
-    const labelHari = adalahHariIni
-        ? 'Hari Ini'
-        : 'Hari Kerja Terakhir';
+    const labelHari = 'Hari Ini';
 
     const todayFormatted = (() => {
-        const [y, m, d] = tanggalAcuanKey.split('-').map(Number);
+        const [y, m, d] = hariIniKey.split('-').map(Number);
         const tgl = new Date(y, m - 1, d);
 
-        try {
-            return new Intl.DateTimeFormat('id-ID', {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric',
-            }).format(tgl);
-        } catch (e) {
-            return tanggalAcuanKey;
-        }
+        return new Intl.DateTimeFormat('id-ID', {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+        }).format(tgl);
     })();
 
     const namaKasirBertugas =
         transactions[0]?.kasir || user?.name || '-';
+    const totalOmzet = transactions.reduce(
+        (acc, t) => acc + Number(t.total || 0),
+        0
+    );
 
-
-    const totalOmzet = transactions.reduce((acc, t) => acc + (t.total || 0), 0);
     const totalTunai = transactions
-        .filter((t) => ['tunai', 'cash'].includes(String(t.metode || '').toLowerCase()))
-        .reduce((acc, t) => acc + (t.total || 0), 0);
+        .filter((t) =>
+            ['tunai', 'cash'].includes(
+                String(t.metode || t.metode_pembayaran || '').toLowerCase()
+            )
+        )
+        .reduce((acc, t) => acc + Number(t.total || 0), 0);
+
     const totalQRIS = transactions
-        .filter((t) => String(t.metode || '').toLowerCase() === 'qris')
-        .reduce((acc, t) => acc + (t.total || 0), 0);
+        .filter((t) =>
+            String(t.metode || t.metode_pembayaran || '').toLowerCase() === 'qris'
+        )
+        .reduce((acc, t) => acc + Number(t.total || 0), 0);
+
     const totalEWallet = transactions
-        .filter((t) => String(t.metode || '').toLowerCase() === 'e-wallet')
-        .reduce((acc, t) => acc + (t.total || 0), 0);
+        .filter((t) =>
+            ['e-wallet', 'ewallet', 'dana', 'ovo', 'gopay', 'shopeepay']
+                .includes(
+                    String(t.metode || t.metode_pembayaran || '').toLowerCase()
+                )
+        )
+        .reduce((acc, t) => acc + Number(t.total || 0), 0);
 
     const avgPerTrx =
-        transactions.length > 0 ? totalOmzet / transactions.length : 0;
+        transactions.length > 0
+            ? totalOmzet / transactions.length
+            : 0;
 
     // Breakdown payment data
     const paymentBreakdown = [
