@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Alert } from '../../utils/dialog';
@@ -24,6 +25,7 @@ export default function ForecastSection() {
   const [memuatMenu, setMemuatMenu] = useState(true);
   const [memuatPrediksi, setMemuatPrediksi] = useState(false);
   const [galat, setGalat] = useState(null);
+  const [caraHitungVisible, setCaraHitungVisible] = useState(false);
 
   const hitung = useCallback(async (namaMenu) => {
     setMemuatPrediksi(true);
@@ -188,6 +190,13 @@ export default function ForecastSection() {
                     >
                       {labelSumber(hasil)}
                     </Text>
+                    <TouchableOpacity
+                      onPress={() => setCaraHitungVisible(true)}
+                      style={styles.caraHitungBtn}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.caraHitungBtnText}>Cara hitung</Text>
+                    </TouchableOpacity>
                   </View>
 
                   <View style={styles.saranBox}>
@@ -218,6 +227,38 @@ export default function ForecastSection() {
           </TouchableOpacity>
         </View>
       ) : null}
+
+      <Modal
+        visible={caraHitungVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCaraHitungVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Cara Hitung Perkiraan</Text>
+              <TouchableOpacity onPress={() => setCaraHitungVisible(false)}>
+                <Ionicons name="close" size={22} color="#78665E" />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.modalBody}>
+              • Dihitung dari {hasil?.nHari ?? 0} hari transaksi lunas (maks. 14 hari terakhir).{'\n'}
+              • Saran stok membulatkan ke atas agar stok persiapan tidak kurang.{'\n'}
+              • Ini perkiraan bantu perencanaan stok, bukan jaminan penjualan pasti.
+            </Text>
+            <View style={styles.modalTechBox}>
+              <Text style={styles.modalTechTitle}>Informasi Teknis &amp; Transparansi</Text>
+              <Text style={styles.modalTechText}>
+                Sumber aktif: {hasil?.sumber || '-'}{'\n'}
+                MAE model uji: {hasil?.modelMae != null ? `±${hasil.modelMae.toFixed(2)} porsi` : '-'}{'\n'}
+                MAE baseline MA7: {hasil?.baselineMae != null ? `±${hasil.baselineMae.toFixed(2)} porsi` : '-'}{'\n'}
+                Catatan data latih: model TFLite saat ini dilatih dari data sintetis (90 hari, 56 topping via generate_dummy.py) selama transaksi riil kedai ≥ 60 hari masih dikumpulkan.
+              </Text>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -400,5 +441,66 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '800',
+  },
+  caraHitungBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E6D7D2',
+  },
+  caraHitungBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#52141D',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 18,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 18,
+    gap: 12,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#52141D',
+  },
+  modalBody: {
+    fontSize: 13,
+    color: '#2C1810',
+    lineHeight: 20,
+  },
+  modalTechBox: {
+    backgroundColor: '#FAF7F5',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#EFE7E2',
+    padding: 12,
+    gap: 4,
+  },
+  modalTechTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#52141D',
+  },
+  modalTechText: {
+    fontSize: 11.5,
+    color: '#55433B',
+    lineHeight: 17,
   },
 });

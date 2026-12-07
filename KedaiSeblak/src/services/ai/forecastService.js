@@ -60,6 +60,17 @@ export function isTfliteAktif() {
 }
 
 /**
+ * Pengaman model: model TFLite hanya dipakai jika MAE model < MAE baseline MA7
+ * di metrics.json (bila metrik tersedia). Jika kalah, otomatis pakai MA7.
+ */
+export function modelLayak(modelMae, baselineMae) {
+  if (typeof modelMae !== 'number' || typeof baselineMae !== 'number') {
+    return true;
+  }
+  return modelMae < baselineMae;
+}
+
+/**
  * Muat model .tflite sekali (lazy). Di Expo Go / web langsung mengembalikan
  * null dengan pesan yang jelas — pemanggil memakai fallback MA7.
  */
@@ -149,6 +160,16 @@ export async function prediksiUntukMenu(namaMenu) {
   }
 
   if (nHari >= WINDOW) {
+    if (!modelLayak(modelMae, baselineMae)) {
+      return {
+        ...dasar,
+        prediksi: nilaiMa7 !== null ? Math.max(0, Math.round(nilaiMa7)) : null,
+        sumber: 'ma7',
+        catatan:
+          'Estimasi sementara — MA7 (MAE model lebih besar dari MA7 di metrics.json)',
+      };
+    }
+
     if (mu !== null && sigma !== null) {
       const m = await muatModel();
       if (m) {
