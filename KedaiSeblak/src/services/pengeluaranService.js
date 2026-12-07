@@ -349,7 +349,21 @@ const mapRow = (r) => {
 export async function getExpenses() {
   const { data, error } = await supabase
     .from('pengeluaran')
-    .select('*')
+    .select(`
+  id,
+  stok_id,
+  tanggal,
+  created_at,
+  nama_pengeluaran,
+  jumlah,
+  harga_satuan,
+  total,
+  waktu,
+  catatan,
+  supplier,
+  foto_item,
+  foto_struk
+`)
     .order('tanggal', { ascending: false })
     .order('created_at', { ascending: false });
 
@@ -429,6 +443,7 @@ export async function createExpense(values, userId) {
     })
   );
 
+
   const { data, error } = await supabase
     .from('pengeluaran')
     .insert(payload)
@@ -437,7 +452,24 @@ export async function createExpense(values, userId) {
 
   if (error) throw error;
 
+  // Teruskan foto bahan dari pengeluaran ke data stok.
+  if (data.stok_id && data.foto_item) {
+    const { error: errorFotoStok } = await supabase
+      .from('stok_bahan')
+      .update({
+        foto_url: data.foto_item,
+      })
+      .eq('id', data.stok_id);
+
+    if (errorFotoStok) {
+      throw new Error(
+        `Pengeluaran berhasil disimpan, tetapi foto stok gagal diperbarui: ${errorFotoStok.message}`
+      );
+    }
+  }
+
   return mapRow(data);
+
 }
 
 // =====================================================

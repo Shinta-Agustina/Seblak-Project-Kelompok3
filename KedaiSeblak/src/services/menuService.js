@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { supabase } from '../../lib/supabase';
 
 const TABLE = 'menu_topping';
-const BUCKET = 'menu-seblak';
+const BUCKET = 'pengeluaran';
 const MAX_FOTO_BYTES = 2 * 1024 * 1024;
 
 const MIME_DARI_EKSTENSI = {
@@ -236,46 +236,46 @@ const normalisasiNama = (value) =>
 // Mengambil foto dari stok_bahan, dicocokkan berdasarkan
 // stok_id atau (jika kosong) nama bahan yang sama dengan menu.
 // Kegagalan membaca foto tidak boleh menggagalkan daftar menu.
+
 async function getFotoStok() {
   const perId = new Map();
   const perNama = new Map();
+  const stokById = new Map();
 
-  // 1. Ambil foto dari stok bahan.
+  // Ambil foto dan jumlah stok dalam satu query.
   const { data: stokData, error: stokError } = await supabase
     .from('stok_bahan')
-    .select('id, nama_bahan, foto_url');
+    .select('id, nama_bahan, foto_url, stok');
 
   if (stokError) {
-    console.warn(
-      'Gagal mengambil foto stok:',
-      stokError.message
-    );
-  } else {
-    (stokData || []).forEach((item) => {
-      const url = normalisasiUrlFoto(item.foto_url);
-
-      if (!url) return;
-
-      if (item.id) {
-        perId.set(String(item.id), url);
-      }
-
-      const nama = normalisasiNama(item.nama_bahan);
-
-      if (nama && !perNama.has(nama)) {
-        perNama.set(nama, url);
-      }
-    });
+    throw new Error(`Gagal mengambil data stok bahan: ${stokError.message}`);
   }
 
-  // 2. Ambil foto dari riwayat pengeluaran.
-  // Foto terbaru digunakan sebagai cadangan.
+  (stokData || []).forEach((item) => {
+    if (item.id) {
+      stokById.set(String(item.id), Math.max(0, Number(item.stok) || 0));
+    }
+
+    const url = normalisasiUrlFoto(item.foto_url);
+
+    if (!url) return;
+
+    if (item.id) {
+      perId.set(String(item.id), url);
+    }
+
+    const nama = normalisasiNama(item.nama_bahan);
+
+    if (nama && !perNama.has(nama)) {
+      perNama.set(nama, url);
+    }
+  });
+
+  // Foto pengeluaran menjadi cadangan jika foto stok tidak tersedia.
   const { data: pengeluaranData, error: pengeluaranError } =
     await supabase
       .from('pengeluaran')
-      .select(
-        'stok_id, nama_pengeluaran, bahan_nama, foto_item, created_at'
-      )
+      .select('stok_id, nama_pengeluaran, bahan_nama, foto_item, created_at')
       .not('foto_item', 'is', null)
       .order('created_at', { ascending: false });
 
@@ -298,7 +298,6 @@ async function getFotoStok() {
         item.bahan_nama || item.nama_pengeluaran
       );
 
-      // Foto stok tidak ditimpa foto pengeluaran.
       if (stokId && !perId.has(stokId)) {
         perId.set(stokId, url);
       }
@@ -309,19 +308,30 @@ async function getFotoStok() {
     });
   }
 
-  return { perId, perNama };
+  return { perId, perNama, stokById };
 }
 
 // =====================================================
 // READ: AMBIL DAFTAR MENU
 // =====================================================
 
+
 export async function getMenus({
   includeInactive = true,
 } = {}) {
+  // Ambil daftar menu.
   let query = supabase
     .from(TABLE)
-    .select('*')
+    .select(`
+      id,
+      nama,
+      kategori,
+      harga,
+      stok,
+      status,
+      stok_id,
+      foto_url
+    `)
     .order('created_at', {
       ascending: false,
     });
@@ -336,24 +346,76 @@ export async function getMenus({
 
   const menus = data || [];
 
-  const { perId, perNama } = await getFotoStok();
+  // Ambil foto dan stok bahan sekaligus.
+  const { perId, perNama, stokById } = await getFotoStok();
+
+  // Ambil semua resep dalam satu query.
+  const { data: resepData, error: resepError } = await supabase
+    .from('resep_menu')
+    .select('menu_id, stok_id, jumlah_per_porsi');
+
+  if (resepError) {
+    throw new Error(`Gagal mengambil resep menu: ${resepError.message}`);
+  }
+
+  // Kelompokkan resep berdasarkan menu.
+  const resepByMenu = new Map();
+
+  (resepData || []).forEach((resep) => {
+    const menuId = String(resep.menu_id);
+    const jumlah = Number(resep.jumlah_per_porsi);
+
+    if (!resep.stok_id || !Number.isFinite(jumlah) || jumlah <= 0) {
+      return;
+    }
+
+    if (!resepByMenu.has(menuId)) {
+      resepByMenu.set(menuId, []);
+    }
+
+    resepByMenu.get(menuId).push(resep);
+  });
 
   const hasil = menus.map((row) => {
+    const menuId = String(row.id);
+    const resep = resepByMenu.get(menuId) || [];
+
+    // Foto stok berdasarkan stok_id, lalu nama bahan.
     const fotoStok =
       (row.stok_id && perId.get(String(row.stok_id))) ||
       perNama.get(normalisasiNama(row.nama)) ||
       null;
 
-    return mapRow(row, fotoStok);
+    let stokMenu = Number(row.stok || 0);
+
+    // Jika menu memiliki resep, hitung kemampuan produksi
+    // berdasarkan bahan yang jumlah porsinya paling sedikit.
+    if (resep.length > 0) {
+      const kemampuanProduksi = resep.map((item) => {
+        const stokBahan = stokById.get(String(item.stok_id)) ?? 0;
+        const pemakaian = Number(item.jumlah_per_porsi);
+
+        return Math.floor(stokBahan / pemakaian);
+      });
+
+      stokMenu = Math.max(0, Math.min(...kemampuanProduksi));
+    }
+
+    return mapRow(
+      {
+        ...row,
+        stok: stokMenu,
+      },
+      fotoStok
+    );
   });
 
   console.log(
     'DATA MENU KASIR:',
     hasil.map((item) => ({
       nama: item.nama,
+      stok: item.stok,
       stok_id: item.stok_id,
-      foto_url: item.foto_url,
-      image: item.image,
     }))
   );
 

@@ -23,7 +23,7 @@ const MAKS_BARIS = 5000;
 const UKURAN_HALAMAN = 500;
 
 export async function getTransactions({ limit = 200 } = {}) {
-  const target = Math.max(Number(limit) || 0, MAKS_BARIS);
+  const target = Math.min(Math.max(Number(limit) || 200, 1), MAKS_BARIS);
   const rows = [];
 
   for (let from = 0; from < target; from += UKURAN_HALAMAN) {

@@ -7,6 +7,7 @@ import {
   StyleSheet,
   ScrollView,
   useWindowDimensions,
+  Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -1996,4 +1997,6 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     maxWidth: 110,
   },
+
+
 });

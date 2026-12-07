@@ -127,8 +127,10 @@ export default function ForecastSection() {
           {hasil.prediksi !== null ? (
             <>
               {hasil.prediksi === 0 &&
-              Array.isArray(hasil.seri14Hari) &&
-              hasil.seri14Hari.slice(-7).every((item) => item.qty === 0) ? (
+                Array.isArray(hasil.seri14Hari) &&
+                hasil.seri14Hari.slice(-7).every(
+                  (item) => Number(item.qty || 0) === 0
+                ) ? (
                 <Text style={styles.infoText}>
                   Belum ada penjualan {hasil.menu} dalam 7 hari terakhir — prediksi belum bisa
                   dihitung. Coba lagi setelah ada penjualan, atau pilih topping lain.
