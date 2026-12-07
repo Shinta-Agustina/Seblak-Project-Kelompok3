@@ -1,7 +1,7 @@
 import { Platform, NativeModules } from 'react-native';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-import Constants from 'expo-constants';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { supabase } from '../../lib/supabase';
 
 // Inisialisasi awal auth session untuk browser native jika diperlukan
@@ -226,14 +226,19 @@ export async function signInWithGoogle() {
     WebBrowser.maybeCompleteAuthSession();
   } catch {}
 
+  const isExpoGo =
+    Constants.executionEnvironment === ExecutionEnvironment.StoreClient ||
+    Constants.appOwnership === 'expo';
+
   const hostUri =
     Constants.expoConfig?.hostUri ||
     Constants.manifest?.debuggerHost ||
     Constants.manifest2?.extra?.expoGo?.debuggerHost;
 
-  const redirectUrl = hostUri
-    ? `exp://${hostUri}/--/auth/callback`
-    : Linking.createURL('auth/callback');
+  const redirectUrl =
+    isExpoGo && hostUri
+      ? `exp://${hostUri}/--/auth/callback`
+      : Linking.createURL('auth/callback');
 
   console.log('[Google Auth] Redirect URL:', redirectUrl);
 
