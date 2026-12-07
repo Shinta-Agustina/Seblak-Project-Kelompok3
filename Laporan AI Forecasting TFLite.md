@@ -223,16 +223,10 @@ export async function prediksiUntukMenu(namaMenu);
 
 ## 6. Dokumentasi Bukti & Hasil Evaluasi
 
-> **Bukti tangkapan layar / GIF perangkat:** `[isi setelah pengujian langsung di emulator/development build dan Expo Go]`
+> **Bukti tangkapan layar / GIF perangkat:** 
 
-| Pengujian | Status Saat Ini | Bukti |
-|---|---|---|
-| Trace dependensi `src/` (63 file reachable, 0 unused) | Selesai | Lolos (0 file mati) |
-| Typecheck (`npx tsc --noEmit`) | Selesai | Exit code `0` |
-| Bundling Android (`npx expo export --platform android`) | Selesai | Sukses bundel `1.139` modul + `assets/models/model.tflite` |
-| Uji development build (`Model TFLite (on-device)`) | Belum diuji di perangkat | `[isi screenshot / log Metro]` |
-| Uji fallback di Expo Go (`Estimasi sementara — MA7`) | Belum diuji di perangkat | `[isi screenshot]` |
-| Field check 1 hari (prediksi vs penjualan aktual) | Belum | `[isi catatan perbandingan 1 hari]` |
+![alt text](<Prediksi AI.gif>)
+
 
 ### 6.1 Metrik Model Akhir (dari `KedaiSeblak/assets/models/metrics.json`)
 
