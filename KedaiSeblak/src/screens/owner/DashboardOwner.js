@@ -385,12 +385,12 @@ export default function DashboardOwnerScreen({ navigation }) {
         (item) => String(item.id) === String(updatedItem.id)
       );
 
-      await updateStock(updatedItem.id, {
-        nama_bahan: updatedItem.nama,
-        kategori: updatedItem.kategori,
-        satuan: updatedItem.satuan,
-        stok_minimum: Number(updatedItem.minimum || 0),
-        harga_satuan: Number(updatedItem.hargaBeli || 0),
+        await updateStock(updatedItem.id, {
+          nama_bahan: updatedItem.nama,
+          kategori: updatedItem.kategori,
+          satuan: updatedItem.satuan,
+          stok_minimum: Number(updatedItem.minimum || 0),
+          harga_satuan: Number(updatedItem.hargaBeli || 0),
 
         harga_jual: Number(
           updatedItem.hargaJual ??
