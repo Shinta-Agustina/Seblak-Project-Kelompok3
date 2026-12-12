@@ -30,6 +30,8 @@ import {
 import formatCurrency from '../../utils/formatCurrency';
 import Sidebar from '../../components/Sidebar';
 import TopHeader from '../../components/TopHeader';
+import BottomNavigation from '../../components/BottomNavigation';
+import ProfileScreen from '../ProfileScreen';
 import ToppingCard from '../../components/ToppingCard';
 import PaymentModal from '../../components/PaymentModal';
 import ReceiptModal from '../../components/ReceiptModal';
@@ -751,28 +753,12 @@ export default function DashboardKasirScreen({ navigation }) {
         <Sidebar isMobile={false} />
       )}
 
-      {isMobile && sidebarOpen && (
-        <View style={styles.mobileBackdrop}>
-          <TouchableOpacity
-            style={styles.backdropTouch}
-            onPress={() => setSidebarOpen(false)}
-            activeOpacity={1}
-          />
 
-          <Sidebar
-            isMobile
-            onClose={() => setSidebarOpen(false)}
-          />
-        </View>
-      )}
 
       <View style={styles.mainWrapper}>
-        <TopHeader
-          onToggleSidebar={() => {
-            setSidebarOpen((previous) => !previous);
-          }}
-          isSidebarOpen={sidebarOpen}
-        />
+        <TopHeader />
+
+        {activeTab === 'profile' && <ProfileScreen />}
 
         {activeTab === 'Pesanan Aktif' && (
           <PesananAktifScreen
@@ -1126,6 +1112,13 @@ export default function DashboardKasirScreen({ navigation }) {
               </Modal>
             )}
           </View>
+        )}
+        {isMobile && (
+          <BottomNavigation
+            role="kasir"
+            activeTab={activeTab}
+            onSelect={setActiveTab}
+          />
         )}
       </View>
 

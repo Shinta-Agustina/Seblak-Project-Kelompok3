@@ -79,6 +79,11 @@ export default function Sidebar({
       label: 'Laporan',
       icon: 'bar-chart',
     },
+    {
+      id: 'profile',
+      label: 'Profil Saya',
+      icon: 'account-circle',
+    },
   ];
 
   const ownerMenuItems = [
@@ -116,6 +121,11 @@ export default function Sidebar({
       id: 'prediksi',
       label: 'Prediksi AI',
       icon: 'analytics',
+    },
+    {
+      id: 'profile',
+      label: 'Profil Saya',
+      icon: 'account-circle',
     },
   ];
 

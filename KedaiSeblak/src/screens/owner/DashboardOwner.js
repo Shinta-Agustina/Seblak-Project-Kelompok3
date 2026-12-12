@@ -11,6 +11,8 @@ import {
 
 import Sidebar from '../../components/Sidebar';
 import TopHeader from '../../components/TopHeader';
+import BottomNavigation from '../../components/BottomNavigation';
+import ProfileScreen from '../ProfileScreen';
 
 import TabDashboard from '../../components/owner/tabs/TabDashboard';
 import TabPenjualan from '../../components/owner/tabs/TabPenjualan';
@@ -377,19 +379,15 @@ export default function DashboardOwnerScreen({ navigation }) {
         (item) => String(item.id) === String(updatedItem.id)
       );
 
-      await updateStock(updatedItem.id, {
-        nama_bahan: updatedItem.nama,
-        kategori: updatedItem.kategori,
-        satuan: updatedItem.satuan,
-        stok_minimum: Number(updatedItem.minimum || 0),
-        harga_satuan: Number(updatedItem.hargaBeli || 0),
+      isiPerPack:
+      r.isi_per_pack != null ? Number(r.isi_per_pack) : null,
 
-        harga_jual: Number(
-          updatedItem.hargaJual ??
-          updatedItem.harga_jual ??
-          current?.hargaJual ??
-          0
-        ),
+        await updateStock(updatedItem.id, {
+          nama_bahan: updatedItem.nama,
+          kategori: updatedItem.kategori,
+          satuan: updatedItem.satuan,
+          stok_minimum: Number(updatedItem.minimum || 0),
+          harga_satuan: Number(updatedItem.hargaBeli || 0),
 
         isi_per_pack:
           updatedItem.isiPerPack ??
@@ -435,9 +433,6 @@ export default function DashboardOwnerScreen({ navigation }) {
   // ==========================================
   // TAMBAH PENGELUARAN
   // ==========================================
-
-
-
   const handleAddExpense = async (newExpense) => {
     try {
       const qty = parseQuantity(newExpense.jumlah);
@@ -500,6 +495,21 @@ export default function DashboardOwnerScreen({ navigation }) {
         },
         user?.id
       );
+
+      const stokId = expense.stok_id || targetItem.id;
+
+      await recordStockMutation({
+        stok_id: stokId,
+        tipe: 'masuk',
+        jumlah: qtyKonversi,
+        keterangan: `Pembelian ${qty} ${satuanBeli} ${namaBahan}`,
+        dibuat_oleh: user?.id,
+        pengeluaran_id: expense.id,
+      });
+
+      await updateStock(stokId, {
+        harga_satuan: total / qtyKonversi,
+      });
 
       await refreshOwnerData();
     } catch (error) {
@@ -770,36 +780,17 @@ export default function DashboardOwnerScreen({ navigation }) {
         />
       )}
 
-      {isMobile && sidebarOpen && (
-        <View style={styles.mobileBackdrop}>
-          <TouchableOpacity
-            style={styles.backdropTouch}
-            onPress={() => setSidebarOpen(false)}
-            activeOpacity={1}
-            accessibilityLabel="Tutup menu navigasi"
-          />
 
-          <Sidebar
-            role="owner"
-            activeTab={activeTab}
-            setActiveTab={handleChangeTab}
-            isMobile={true}
-            onClose={() => setSidebarOpen(false)}
-          />
-        </View>
-      )}
 
       <View style={styles.mainWrapper}>
         <TopHeader
-          onToggleSidebar={() =>
-            setSidebarOpen((prev) => !prev)
-          }
-          isSidebarOpen={sidebarOpen}
-          title={getHeaderTitle()}
+          title={activeTab === 'profile' ? 'Profil Saya' : getHeaderTitle()}
           role="Owner"
         />
 
-        {activeTab === 'pengeluaran' ? (
+        {activeTab === 'profile' ? (
+          <ProfileScreen />
+        ) : activeTab === 'pengeluaran' ? (
           <View style={styles.embeddedTabContainer}>
             <PengeluaranScreen
               isEmbedded={true}
@@ -852,6 +843,14 @@ export default function DashboardOwnerScreen({ navigation }) {
             )}
           </View>
         )}
+
+        {isMobile && (
+          <BottomNavigation
+            role="owner"
+            activeTab={activeTab}
+            onSelect={handleChangeTab}
+          />
+        )}
       </View>
     </View>
   );
@@ -899,6 +898,3 @@ const styles = StyleSheet.create({
     height: '100%',
   },
 });
-
-
-

@@ -45,3 +45,7 @@ example
 
 # Supabase temporary files
 supabase/.temp/
+# Environment variables
+.env
+.env.*
+!.env.example

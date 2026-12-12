@@ -283,16 +283,28 @@ export function AuthProvider({ children }) {
   // =====================================================
   const logout = useCallback(async () => {
     setLoading(true);
+
     try {
       await signOut();
+      console.log('[AuthContext] Logout berhasil');
+    } catch (error) {
+      console.warn(
+        '[AuthContext] Logout error:',
+        error?.message
+      );
+
+      throw error;
+    } finally {
+      // Bersihkan seluruh state autentikasi aplikasi.
       setUser(null);
       setProfile(null);
       setSession(null);
       setCashiers([]);
-    } finally {
+
       setLoading(false);
     }
   }, []);
+
 
   // =====================================================
   // MANAJEMEN AKUN KASIR (SESUAI MODUL OWNER & SUPABASE)
