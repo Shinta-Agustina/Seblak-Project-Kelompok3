@@ -8,6 +8,7 @@ import {
   useWindowDimensions,
   Modal,
   FlatList,
+  Alert,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useKasir } from '../../context/KasirContext';
@@ -195,6 +196,10 @@ export default function PesananAktifScreen({ onOpenDetail }) {
       await updateOrderStatus(order.id, nextStatus);
     } catch (error) {
       console.error('Gagal mengubah status pesanan:', error);
+      Alert.alert(
+        'Gagal Mengubah Status',
+        error?.message || 'Status pesanan tidak berhasil diperbarui.'
+      );
     }
   };
 

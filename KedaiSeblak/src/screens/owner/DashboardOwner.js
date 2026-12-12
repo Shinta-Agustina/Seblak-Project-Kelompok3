@@ -286,6 +286,11 @@ export default function DashboardOwnerScreen({ navigation }) {
             estimasiHabisHari: 0,
             hargaBeli: Number(r.harga_satuan || 0),
             hargaJual: Number(r.harga_jual || 0),
+            isiPerPack:
+              r.isiPerPack ?? r.isi_per_pack ?? null,
+
+            stokKasir:
+              Number(r.stokKasir ?? 0),
 
             jumlahPerPorsi:
               r.jumlah_per_porsi != null
@@ -372,29 +377,31 @@ export default function DashboardOwnerScreen({ navigation }) {
         (item) => String(item.id) === String(updatedItem.id)
       );
 
-      isiPerPack:
-      r.isi_per_pack != null ? Number(r.isi_per_pack) : null,
+      await updateStock(updatedItem.id, {
+        nama_bahan: updatedItem.nama,
+        kategori: updatedItem.kategori,
+        satuan: updatedItem.satuan,
+        stok_minimum: Number(updatedItem.minimum || 0),
+        harga_satuan: Number(updatedItem.hargaBeli || 0),
 
-        await updateStock(updatedItem.id, {
-          nama_bahan: updatedItem.nama,
-          kategori: updatedItem.kategori,
-          satuan: updatedItem.satuan,
-          stok_minimum: Number(updatedItem.minimum || 0),
-          harga_satuan: Number(updatedItem.hargaBeli || 0),
+        harga_jual: Number(
+          updatedItem.hargaJual ??
+          updatedItem.harga_jual ??
+          current?.hargaJual ??
+          0
+        ),
 
-          harga_jual: Number(
-            updatedItem.hargaJual ??
-            updatedItem.harga_jual ??
-            current?.hargaJual ??
-            0
-          ),
+        isi_per_pack:
+          updatedItem.isiPerPack ??
+          current?.isiPerPack ??
+          current?.isi_per_pack ??
+          null,
 
-          jumlah_per_porsi:
-            updatedItem.jumlahPerPorsi ??
-            updatedItem.jumlah_per_porsi ??
-            current?.jumlahPerPorsi ??
-            null,
-        });
+        stokKasir:
+          updatedItem.stokKasir ??
+          current?.stokKasir ??
+          0,
+      });
 
       if (
         current &&
@@ -430,6 +437,7 @@ export default function DashboardOwnerScreen({ navigation }) {
   // ==========================================
 
 
+
   const handleAddExpense = async (newExpense) => {
     try {
       const qty = parseQuantity(newExpense.jumlah);
@@ -445,39 +453,35 @@ export default function DashboardOwnerScreen({ navigation }) {
         .trim()
         .toLowerCase();
 
-      if (!namaBahan) throw new Error('Nama bahan wajib diisi.');
-      if (qty <= 0) throw new Error('Jumlah pembelian harus lebih dari 0.');
-      if (total <= 0) throw new Error('Total pembelian harus lebih dari 0.');
+      if (!namaBahan) {
+        throw new Error('Nama bahan wajib diisi.');
+      }
+
+      if (qty <= 0) {
+        throw new Error('Jumlah pembelian harus lebih dari 0.');
+      }
+
+      if (total <= 0) {
+        throw new Error('Total pembelian harus lebih dari 0.');
+      }
 
       const targetItem = stockItems.find(
-        (item) => normalizeName(item.nama) === normalizeName(namaBahan)
+        (item) =>
+          normalizeName(item.nama) === normalizeName(namaBahan)
       );
 
       if (!targetItem) {
-        throw new Error(`Bahan "${namaBahan}" tidak ditemukan di daftar stok.`);
-      }
-
-      const qtyKonversi = convertStockUnit(
-        qty,
-        satuanBeli,
-        targetItem.satuan,
-        targetItem.isiPerPack
-      );
-
-      if (qtyKonversi === null || qtyKonversi <= 0) {
-        if (['pack', 'pak'].includes(satuanBeli) && targetItem.satuan === 'pcs') {
-          throw new Error(
-            `Isi per pack untuk ${targetItem.nama} belum diatur di Detail Stok Bahan.`
-          );
-        }
-
         throw new Error(
-          `Satuan ${satuanBeli} tidak dapat dikonversi ke ${targetItem.satuan}.`
+          `Bahan "${namaBahan}" tidak ditemukan di daftar stok.`
         );
       }
 
-      const expense = await createExpense(
+      // Simpan pembelian terlebih dahulu.
+      // Konversi dan penambahan stok dilakukan setelah
+      // pengaturan satuan tersedia di Detail Stok Bahan.
+      await createExpense(
         {
+          stok_id: targetItem.id,
           tanggal:
             tanggalIndoKeISO(newExpense.tanggalStr) || undefined,
           waktu: newExpense.waktu,
@@ -496,21 +500,6 @@ export default function DashboardOwnerScreen({ navigation }) {
         },
         user?.id
       );
-
-      const stokId = expense.stok_id || targetItem.id;
-
-      await recordStockMutation({
-        stok_id: stokId,
-        tipe: 'masuk',
-        jumlah: qtyKonversi,
-        keterangan: `Pembelian ${qty} ${satuanBeli} ${namaBahan}`,
-        dibuat_oleh: user?.id,
-        pengeluaran_id: expense.id,
-      });
-
-      await updateStock(stokId, {
-        harga_satuan: total / qtyKonversi,
-      });
 
       await refreshOwnerData();
     } catch (error) {
