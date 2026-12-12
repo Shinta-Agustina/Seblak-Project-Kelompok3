@@ -162,6 +162,7 @@ const getMovementInfo = (record) => {
 export default function TabStok({
   stockItems = [],
   stockMovements = [],
+  expenses = [],
   onUpdateItem,
   initialFilterStatus = 'Semua',
 }) {
@@ -201,6 +202,8 @@ export default function TabStok({
   const safeStockMovements = Array.isArray(stockMovements)
     ? stockMovements
     : [];
+
+  const safeExpenses = Array.isArray(expenses) ? expenses : [];
 
   const stokJenisAktif = useMemo(() => {
     return safeStockItems.filter(
@@ -1233,10 +1236,11 @@ export default function TabStok({
       {activeSection === 'Riwayat' && renderRiwayat()}
 
       {/* MODAL DETAIL BAHAN */}
-
       <StockDetailModal
         visible={isDetailModalVisible}
         item={selectedItem}
+        expenses={safeExpenses}
+        stockMovements={safeStockMovements}
         onClose={() => setIsDetailModalVisible(false)}
         onSavePengaturan={async (item, values) => {
           if (typeof onUpdateItem !== 'function') {

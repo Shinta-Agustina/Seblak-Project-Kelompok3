@@ -424,7 +424,11 @@ export async function createExpense(values, userId) {
     kategori: values.kategori || 'Lainnya',
     jumlah,
     harga_satuan: hargaSatuan,
-    catatan: values.catatan ?? null,
+    catatan: [
+      `Satuan: ${String(values.satuan || 'pcs').trim()}`,
+      values.supplier ? `Supplier: ${values.supplier}` : null,
+      values.catatan || null,
+    ].filter(Boolean).join('; '),
     dibuat_oleh: userId || null,
     stok_id: await cariStokId(nama),
   };

@@ -1,4 +1,5 @@
-﻿import { supabase } from '../../lib/supabase';
+﻿
+import { supabase } from '../../lib/supabase';
 
 // =====================================================
 // 1. DATA STOK BAHAN BAKU
@@ -8,52 +9,53 @@ export async function getStocks() {
   const { data, error } = await supabase
     .from('stok_bahan')
     .select(`
-  id,
-  nama_bahan,
-  kategori,
-  stok,
-  stok_minimum,
-  satuan,
-  harga_satuan,
-  harga_jual,
-  isi_per_pack,
-  foto_url
-`)
+      id,
+      nama_bahan,
+      kategori,
+      stok,
+      stok_minimum,
+      satuan,
+      harga_satuan,
+      harga_jual,
+      isi_per_pack,
+      isi_per_kg,
+      foto_url
+    `)
     .order('nama_bahan', { ascending: true });
 
   if (error) throw error;
 
   const stok = data || [];
 
-  // Pemakaian per pcs (resep topping) agar bisa tampil di modal Edit Stok.
-  // Nilainya dalam satuan stok, mis. 0.05 untuk 50 gram dari stok berbasis kg.
-  // Kegagalan membaca resep tidak boleh menggagalkan daftar stok.
-  const { data: topping } = await supabase
+  const { data: topping, error: toppingError } = await supabase
     .from('menu_topping')
-    .select('stok_id, resep_menu ( stok_id, jumlah_per_porsi )')
+    .select('stok_id, stok')
     .not('stok_id', 'is', null);
 
-  const petaPemakaian = {};
+  if (toppingError) throw toppingError;
 
-  (topping || []).forEach((t) => {
-    const resep = (t.resep_menu || []).find(
-      (r) => r.stok_id === t.stok_id
-    );
+  const petaStokKasir = {};
 
-    if (resep) {
-      petaPemakaian[t.stok_id] = Number(resep.jumlah_per_porsi);
-    }
+  (topping || []).forEach((item) => {
+    petaStokKasir[item.stok_id] = Number(item.stok || 0);
   });
 
   return stok.map((row) => ({
     ...row,
-    jumlah_per_porsi: petaPemakaian[row.id] ?? null,
+    isiPerPack:
+      row.isi_per_pack != null
+        ? Number(row.isi_per_pack)
+        : null,
+    isiPerKg:
+      row.isi_per_kg != null
+        ? Number(row.isi_per_kg)
+        : null,
+    stokKasir: petaStokKasir[row.id] ?? 0,
   }));
 }
 
 // =====================================================
 // 2. RIWAYAT MUTASI STOK
-// Mengambil riwayat beserta nama bahan dan informasi transaksi.
 // =====================================================
 
 export async function getStockMovements({ limit = 1000 } = {}) {
@@ -62,19 +64,18 @@ export async function getStockMovements({ limit = 1000 } = {}) {
     Math.min(Number(limit) || 1000, 5000)
   );
 
-  // Ambil data mutasi stok.
   const { data: movements, error } = await supabase
     .from('mutasi_stok')
     .select(`
-  id,
-  stok_id,
-  transaksi_id,
-  pengeluaran_id,
-  created_at,
-  jumlah,
-  tipe,
-  keterangan
-`)
+      id,
+      stok_id,
+      transaksi_id,
+      pengeluaran_id,
+      created_at,
+      jumlah,
+      tipe,
+      keterangan
+    `)
     .order('created_at', { ascending: false })
     .limit(safeLimit);
 
@@ -82,40 +83,19 @@ export async function getStockMovements({ limit = 1000 } = {}) {
 
   const rows = movements || [];
 
-  if (rows.length === 0) {
-    return [];
-  }
+  if (rows.length === 0) return [];
 
-  // Kumpulkan ID bahan.
   const stockIds = [
-    ...new Set(
-      rows
-        .map((item) => item.stok_id)
-        .filter(Boolean)
-    ),
+    ...new Set(rows.map((item) => item.stok_id).filter(Boolean)),
   ];
 
-  // Kumpulkan ID transaksi.
   const transactionIds = [
-    ...new Set(
-      rows
-        .map((item) => item.transaksi_id)
-        .filter(Boolean)
-    ),
+    ...new Set(rows.map((item) => item.transaksi_id).filter(Boolean)),
   ];
 
-  // Kumpulkan ID pengeluaran.
   const expenseIds = [
-    ...new Set(
-      rows
-        .map((item) => item.pengeluaran_id)
-        .filter(Boolean)
-    ),
+    ...new Set(rows.map((item) => item.pengeluaran_id).filter(Boolean)),
   ];
-
-  // ---------------------------------------------------
-  // Ambil informasi bahan baku.
-  // ---------------------------------------------------
 
   let stockMap = {};
 
@@ -128,16 +108,9 @@ export async function getStockMovements({ limit = 1000 } = {}) {
     if (stockError) throw stockError;
 
     stockMap = Object.fromEntries(
-      (data || []).map((item) => [
-        item.id,
-        item,
-      ])
+      (data || []).map((item) => [item.id, item])
     );
   }
-
-  // ---------------------------------------------------
-  // Ambil nomor transaksi.
-  // ---------------------------------------------------
 
   let transactionMap = {};
 
@@ -150,16 +123,9 @@ export async function getStockMovements({ limit = 1000 } = {}) {
     if (transactionError) throw transactionError;
 
     transactionMap = Object.fromEntries(
-      (data || []).map((item) => [
-        item.id,
-        item,
-      ])
+      (data || []).map((item) => [item.id, item])
     );
   }
-
-  // ---------------------------------------------------
-  // Ambil nama pengeluaran.
-  // ---------------------------------------------------
 
   let expenseMap = {};
 
@@ -172,46 +138,26 @@ export async function getStockMovements({ limit = 1000 } = {}) {
     if (expenseError) throw expenseError;
 
     expenseMap = Object.fromEntries(
-      (data || []).map((item) => [
-        item.id,
-        item,
-      ])
+      (data || []).map((item) => [item.id, item])
     );
   }
 
-  // ---------------------------------------------------
-  // Gabungkan seluruh data.
-  // ---------------------------------------------------
-
   return rows.map((movement) => ({
     ...movement,
-
     nama_bahan:
       stockMap[movement.stok_id]?.nama_bahan ||
       'Bahan tidak ditemukan',
-
-    kategori:
-      stockMap[movement.stok_id]?.kategori ||
-      null,
-
-    satuan:
-      stockMap[movement.stok_id]?.satuan ||
-      '',
-
+    kategori: stockMap[movement.stok_id]?.kategori || null,
+    satuan: stockMap[movement.stok_id]?.satuan || '',
     nomor_transaksi:
-      transactionMap[movement.transaksi_id]
-        ?.nomor_transaksi || null,
-
+      transactionMap[movement.transaksi_id]?.nomor_transaksi || null,
     nama_pengeluaran:
-      expenseMap[movement.pengeluaran_id]
-        ?.nama_pengeluaran || null,
+      expenseMap[movement.pengeluaran_id]?.nama_pengeluaran || null,
   }));
 }
 
 // =====================================================
 // 3. UPDATE INFORMASI BAHAN BAKU
-// Harga jual disimpan ke stok_bahan.
-// Pemakaian per pcs disimpan ke resep_menu.
 // =====================================================
 
 export async function updateStock(id, values = {}) {
@@ -219,9 +165,7 @@ export async function updateStock(id, values = {}) {
     throw new Error('ID stok tidak ditemukan.');
   }
 
-  // updated_at tidak dikirim karena diisi otomatis database.
   const patch = {};
-
   const allowedFields = [
     'nama_bahan',
     'kategori',
@@ -238,133 +182,192 @@ export async function updateStock(id, values = {}) {
     }
   });
 
-  if (
-    patch.nama_bahan !== undefined &&
-    !String(patch.nama_bahan).trim()
-  ) {
-    throw new Error('Nama bahan wajib diisi.');
+  // Simpan perubahan detail bahan, termasuk isi per pack.
+  if (Object.keys(patch).length > 0) {
+    const { error: updateError } = await supabase
+      .from('stok_bahan')
+      .update(patch)
+      .eq('id', id);
+
+    if (updateError) throw updateError;
   }
 
-  if (patch.nama_bahan !== undefined) {
-    patch.nama_bahan = String(patch.nama_bahan).trim();
-  }
-
-  [
-    'stok_minimum',
-    'harga_satuan',
-    'harga_jual',
-    'isi_per_pack',
-  ].forEach((key) => {
-    if (patch[key] !== undefined) {
-      patch[key] = Number(patch[key]);
-
-      if (
-        !Number.isFinite(patch[key]) ||
-        patch[key] < 0 ||
-        (key === 'isi_per_pack' && patch[key] === 0)
-      ) {
-        throw new Error(`${key} tidak valid.`);
-      }
-    }
-  });
-
-  // Validasi pemakaian per pcs.
-  const jumlahPerPorsi =
-    values.jumlah_per_porsi !== undefined
-      ? Number(values.jumlah_per_porsi)
-      : undefined;
-
-  if (jumlahPerPorsi !== undefined) {
-    if (
-      !Number.isFinite(jumlahPerPorsi) ||
-      jumlahPerPorsi <= 0
-    ) {
-      throw new Error(
-        'Pemakaian bahan per pcs harus lebih dari 0.'
-      );
-    }
-  }
-
-  // Simpan informasi bahan dan harga jual.
-  const stockQuery =
-    Object.keys(patch).length > 0
-      ? supabase.from('stok_bahan').update(patch).eq('id', id)
-      : supabase.from('stok_bahan').select().eq('id', id);
-
-  const { data: updatedStock, error: stockError } = await stockQuery
-    .select()
+  // Ambil detail stok terbaru setelah penyimpanan.
+  const { data: stock, error: stockError } = await supabase
+    .from('stok_bahan')
+    .select('id, nama_bahan, stok, satuan, isi_per_pack')
+    .eq('id', id)
     .single();
 
   if (stockError) throw stockError;
 
-  // Simpan resep jika pemakaian per pcs dikirim.
-  if (jumlahPerPorsi !== undefined) {
-    if (
-      !Number(updatedStock.harga_jual) ||
-      Number(updatedStock.harga_jual) <= 0
-    ) {
+  // Ambil riwayat pembelian bahan ini.
+  const { data: expenses, error: expenseError } = await supabase
+    .from('pengeluaran')
+    .select('id, jumlah, catatan, nama_pengeluaran')
+    .eq('stok_id', id);
+
+  if (expenseError) throw expenseError;
+
+  // Ambil seluruh mutasi yang terhubung dengan pembelian.
+  const { data: mutations, error: mutationError } = await supabase
+    .from('mutasi_stok')
+    .select('pengeluaran_id, tipe, jumlah')
+    .eq('stok_id', id)
+    .not('pengeluaran_id', 'is', null);
+
+  if (mutationError) throw mutationError;
+
+  // Hitung mutasi bersih setiap pembelian.
+  const totalMutasiPembelian = new Map();
+
+  (mutations || []).forEach((mutation) => {
+    const expenseId = mutation.pengeluaran_id;
+    if (!expenseId) return;
+
+    const jumlah = Number(mutation.jumlah || 0);
+
+    const nilai =
+      mutation.tipe === 'masuk' ||
+        mutation.tipe === 'penyesuaian'
+        ? jumlah
+        : mutation.tipe === 'keluar'
+          ? -jumlah
+          : 0;
+
+    totalMutasiPembelian.set(
+      expenseId,
+      (totalMutasiPembelian.get(expenseId) || 0) + nilai
+    );
+  });
+
+  const norm = (value) =>
+    String(value || '').trim().toLowerCase();
+
+  const unitStock = norm(stock.satuan);
+  const isi = Number(stock.isi_per_pack);
+
+  // Konversi pembelian sesuai satuan stok.
+  for (const expense of expenses || []) {
+    const match = String(expense.catatan || '').match(
+      /Satuan:\s*([^;]+)/i
+    );
+
+    const unitBuy = norm(match?.[1]);
+    const qty = Number(expense.jumlah);
+
+    if (!Number.isFinite(qty) || qty <= 0) {
       throw new Error(
-        'Harga jual harus diisi lebih dahulu sebelum mengatur pemakaian per pcs.'
+        `Jumlah pembelian ${expense.nama_pengeluaran} tidak valid.`
       );
     }
 
-    // Cari topping yang dibuat oleh trigger sinkronisasi stok.
-    let { data: topping, error: toppingError } = await supabase
-      .from('menu_topping')
-      .select('id, stok_id')
-      .eq('stok_id', id)
-      .maybeSingle();
+    let converted = null;
 
-    if (toppingError) throw toppingError;
-
-    // Topping belum ada (trigger sinkronisasi belum berjalan) -> bentuk sekarang.
-    if (!topping) {
-      const { data: dibuat, error: buatError } = await supabase
-        .from('menu_topping')
-        .insert({
-          nama: updatedStock.nama_bahan,
-          kategori: updatedStock.kategori || 'Topping',
-          harga: Number(updatedStock.harga_jual),
-          stok: 0,
-          berat: `1 ${updatedStock.satuan || 'pcs'}`,
-          status: 'Aktif',
-          stok_id: id,
-        })
-        .select('id, stok_id')
-        .single();
-
-      if (buatError) {
-        throw new Error(`Gagal membentuk data topping: ${buatError.message}`);
-      }
-      topping = dibuat;
+    if (unitBuy === unitStock) {
+      converted = qty;
+    } else if (
+      ['pack', 'pak', 'kg'].includes(unitBuy) &&
+      unitStock === 'pcs' &&
+      isi > 0
+    ) {
+      converted = qty * isi;
+    } else if (
+      ['gram', 'gr', 'g'].includes(unitBuy) &&
+      unitStock === 'kg'
+    ) {
+      converted = qty / 1000;
+    } else if (
+      unitBuy === 'kg' &&
+      ['gram', 'gr', 'g'].includes(unitStock)
+    ) {
+      converted = qty * 1000;
+    } else if (
+      ['ml', 'mililiter'].includes(unitBuy) &&
+      unitStock === 'liter'
+    ) {
+      converted = qty / 1000;
+    } else if (
+      unitBuy === 'liter' &&
+      ['ml', 'mililiter'].includes(unitStock)
+    ) {
+      converted = qty * 1000;
     }
 
-    // Simpan resep.
-    const { data: resep, error: resepError } = await supabase
-      .from('resep_menu')
-      .upsert(
-        {
-          menu_id: topping.id,
-          stok_id: id,
-          jumlah_per_porsi: jumlahPerPorsi,
-          updated_at: new Date().toISOString(),
-        },
-        {
-          onConflict: 'menu_id,stok_id',
-        }
-      )
-      .select()
-      .single();
+    if (
+      converted === null ||
+      !Number.isFinite(converted) ||
+      converted <= 0
+    ) {
+      throw new Error(
+        `Konversi ${expense.nama_pengeluaran} dari ${unitBuy || 'satuan tidak diketahui'
+        } ke ${unitStock} belum sesuai.`
+      );
+    }
 
-    if (resepError) throw resepError;
+    // Hitung selisih agar pembelian tidak ditambahkan berulang.
+    const sudahTercatat =
+      totalMutasiPembelian.get(expense.id) || 0;
 
-    return {
-      ...updatedStock,
-      resep,
-    };
+    const selisih = converted - sudahTercatat;
+
+    if (Math.abs(selisih) < 0.000001) {
+      continue;
+    }
+
+    await recordStockMutation({
+      stok_id: id,
+      tipe: selisih > 0 ? 'penyesuaian' : 'keluar',
+      jumlah: Math.abs(selisih),
+      keterangan:
+        selisih > 0
+          ? `Koreksi konversi pembelian ${expense.nama_pengeluaran}`
+          : `Penyesuaian konversi pembelian ${expense.nama_pengeluaran}`,
+      pengeluaran_id: expense.id,
+    });
+
+    totalMutasiPembelian.set(expense.id, converted);
   }
 
-  return updatedStock;
+  // Alokasikan stok ke Kasir melalui RPC.
+  if (values.stokKasir !== undefined) {
+    const allocation = Number(values.stokKasir);
+
+    if (!Number.isInteger(allocation) || allocation < 0) {
+      throw new Error('Jumlah alokasi Kasir tidak valid.');
+    }
+
+    const { error: allocationError } = await supabase.rpc(
+      'alokasikan_stok_kasir',
+      {
+        p_stok_id: id,
+        p_jumlah: allocation,
+      }
+    );
+
+    if (allocationError) throw allocationError;
+  }
+
+  // Ambil stok terbaru setelah seluruh mutasi.
+  const { data: updatedStock, error: finalError } = await supabase
+    .from('stok_bahan')
+    .select('*')
+    .eq('id', id)
+    .single();
+
+  if (finalError) throw finalError;
+
+  return {
+    ...updatedStock,
+    stokKasir:
+      values.stokKasir !== undefined
+        ? Number(values.stokKasir)
+        : undefined,
+    isiPerPack:
+      updatedStock.isi_per_pack != null
+        ? Number(updatedStock.isi_per_pack)
+        : null,
+  };
 }
 
 // =====================================================
@@ -507,7 +510,6 @@ export async function recordStockMutation({
     throw new Error('Jumlah harus lebih dari 0.');
   }
 
-  // Pastikan bahan tersedia.
   const { data: current, error: readError } = await supabase
     .from('stok_bahan')
     .select('id, stok')
@@ -522,10 +524,6 @@ export async function recordStockMutation({
     throw new Error('Data stok saat ini tidak valid.');
   }
 
-  // Trigger database memperlakukan:
-  // masuk = tambah stok
-  // keluar = kurangi stok
-  // penyesuaian = tambah sesuai jumlah mutasi.
   const baru =
     tipe === 'masuk' || tipe === 'penyesuaian'
       ? sekarang + qty
@@ -535,7 +533,6 @@ export async function recordStockMutation({
     throw new Error('Stok tidak boleh negatif.');
   }
 
-  // Insert mutasi. Trigger database memperbarui stok_bahan.stok.
   const { data: mutasi, error: mutationError } = await supabase
     .from('mutasi_stok')
     .insert({
@@ -551,7 +548,6 @@ export async function recordStockMutation({
 
   if (mutationError) throw mutationError;
 
-  // Ambil stok terbaru.
   const { data: updated, error: updatedError } = await supabase
     .from('stok_bahan')
     .select('stok')
@@ -569,4 +565,3 @@ export async function recordStockMutation({
     mutasi_id: mutasi.id,
   };
 }
-
