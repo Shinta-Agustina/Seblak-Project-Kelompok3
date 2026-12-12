@@ -1,5 +1,5 @@
-import { Alert } from '../../utils/dialog';
-import React, { useState } from 'react';
+
+import { useState } from 'react';
 import {
   Modal,
   View,
@@ -7,9 +7,9 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Alert } from '../../utils/dialog';
 import formatCurrency from '../../utils/formatCurrency';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -35,13 +35,7 @@ export default function PreviewLaporanModal({
     pengeluaran = [],
   } = reportData;
 
-  // Fungsi generate HTML string untuk cetak & unduh PDF
-  // Catatan penting instruksi user:
-  // - Kop Dokumen Seblak Prasmanan & Periode
-  // - Ringkasan Keuangan WAJIB TAMPIL sebelum tabel pemasukan & pengeluaran
-  // - Tabel Detail Pemasukan
-  // - Tabel Detail Pengeluaran
-  // - TANPA tulisan "Pratinjau Laporan", TANPA tombol "Kembali" dan "Cetak", TANPA Top 3 Pengeluaran
+  // Membuat HTML laporan untuk dicetak atau dibagikan sebagai PDF.
   const generateReportHtml = () => {
     const todayFormatted = new Date().toLocaleDateString('id-ID', {
       day: 'numeric',
@@ -83,9 +77,11 @@ export default function PreviewLaporanModal({
       size: A4;
       margin: 12mm 15mm;
     }
+
     * {
       box-sizing: border-box;
     }
+
     body {
       font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
       margin: 0;
@@ -95,10 +91,12 @@ export default function PreviewLaporanModal({
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
+
     .header-center {
       text-align: center;
       margin-bottom: 16px;
     }
+
     .logo-circle {
       width: 48px;
       height: 48px;
@@ -109,11 +107,13 @@ export default function PreviewLaporanModal({
       justify-content: center;
       margin-bottom: 8px;
     }
+
     .logo-icon {
       font-size: 24px;
       color: #FFFFFF;
       line-height: 1;
     }
+
     .main-title {
       font-size: 20px;
       font-weight: 800;
@@ -121,23 +121,27 @@ export default function PreviewLaporanModal({
       margin: 0;
       letter-spacing: -0.3px;
     }
+
     .sub-title {
       font-size: 14px;
       font-weight: 600;
       color: #55433B;
       margin: 3px 0 0;
     }
+
     .periode-text {
       font-size: 12px;
       color: #78665E;
       margin: 3px 0 0;
     }
+
     .divider {
       border: 0;
       height: 1px;
       background: #EDE5E0;
       margin: 12px 0 16px 0;
     }
+
     .section-card {
       margin-bottom: 16px;
       border-radius: 6px;
@@ -145,6 +149,7 @@ export default function PreviewLaporanModal({
       border: 1px solid #EDE5E0;
       page-break-inside: avoid;
     }
+
     .section-header {
       background-color: #52141D !important;
       color: #FFFFFF !important;
@@ -156,11 +161,13 @@ export default function PreviewLaporanModal({
       gap: 6px;
       -webkit-print-color-adjust: exact;
     }
+
     table {
       width: 100%;
       border-collapse: collapse;
       text-align: left;
     }
+
     th {
       background-color: #F8F5F2 !important;
       color: #78665E;
@@ -170,6 +177,7 @@ export default function PreviewLaporanModal({
       border-bottom: 1px solid #EDE5E0;
       -webkit-print-color-adjust: exact;
     }
+
     .summary-row {
       display: flex;
       justify-content: space-between;
@@ -177,11 +185,13 @@ export default function PreviewLaporanModal({
       border-bottom: 1px solid #EDE5E0;
       font-size: 12.5px;
     }
+
     .summary-row:last-child {
       border-bottom: none;
       font-weight: 800;
       font-size: 13.5px;
     }
+
     .footer-note {
       text-align: center;
       font-size: 11px;
@@ -204,7 +214,6 @@ export default function PreviewLaporanModal({
 
   <hr class="divider" />
 
-  <!-- 1. Ringkasan Keuangan (Wajib Tampil Sebelum Tabel) -->
   <div class="section-card">
     <div class="section-header">&#x1F4CB; Ringkasan Keuangan</div>
     <div style="background-color: #FFFFFF;">
@@ -223,7 +232,6 @@ export default function PreviewLaporanModal({
     </div>
   </div>
 
-  <!-- 2. Detail Pemasukan -->
   <div class="section-card">
     <div class="section-header">&#x1F4B0; Detail Pemasukan</div>
     <table>
@@ -241,7 +249,6 @@ export default function PreviewLaporanModal({
     </table>
   </div>
 
-  <!-- 3. Detail Pengeluaran -->
   <div class="section-card">
     <div class="section-header">&#x2B07; Detail Pengeluaran</div>
     <table>
@@ -266,71 +273,53 @@ export default function PreviewLaporanModal({
 </html>`;
   };
 
+  // Cetak laporan menggunakan fitur native Expo Print.
   const handlePrint = async () => {
     try {
       const html = generateReportHtml();
-      if (Platform.OS === 'web') {
-        // Gunakan iframe tersembunyi agar yang dicetak HANYA dokumen laporan bersih
-        // Tanpa ada modal frame "Pratinjau Laporan", tombol kembali, atau cetak
-        const existingIframe = document.getElementById('report-print-frame');
-        if (existingIframe) {
-          existingIframe.remove();
-        }
-
-        const iframe = document.createElement('iframe');
-        iframe.id = 'report-print-frame';
-        iframe.style.position = 'fixed';
-        iframe.style.right = '0';
-        iframe.style.bottom = '0';
-        iframe.style.width = '0';
-        iframe.style.height = '0';
-        iframe.style.border = '0';
-        document.body.appendChild(iframe);
-
-        const frameDoc = iframe.contentWindow || iframe.contentDocument;
-        const doc = frameDoc.document ? frameDoc.document : frameDoc;
-        doc.open();
-        doc.write(html);
-        doc.close();
-
-        // Tunggu rendering selesai lalu panggil cetak di iframe
-        setTimeout(() => {
-          if (iframe.contentWindow) {
-            iframe.contentWindow.focus();
-            iframe.contentWindow.print();
-          }
-        }, 300);
-      } else {
-        await Print.printAsync({ html });
-      }
+      await Print.printAsync({ html });
     } catch (err) {
-      console.error('Gagal mencetak:', err);
-      Alert.alert('Gagal Cetak', 'Terjadi kesalahan saat memproses cetak laporan.');
+      console.error('Gagal mencetak laporan:', err);
+      Alert.alert(
+        'Gagal Cetak',
+        'Terjadi kesalahan saat memproses laporan.'
+      );
     }
   };
 
+  // Membuat PDF dan membuka menu berbagi Android.
   const handleDownloadPDF = async () => {
     try {
       setIsDownloading(true);
+
       const html = generateReportHtml();
-      if (Platform.OS === 'web') {
-        await handlePrint();
+
+      const { uri } = await Print.printToFileAsync({
+        html,
+        width: 595,
+        height: 842,
+      });
+
+      const canShare = await Sharing.isAvailableAsync();
+
+      if (canShare) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'application/pdf',
+          UTI: '.pdf',
+          dialogTitle: `Bagikan Laporan Keuangan - ${periodeLabel}`,
+        });
       } else {
-        const { uri } = await Print.printToFileAsync({ html });
-        const canShare = await Sharing.isAvailableAsync();
-        if (canShare) {
-          await Sharing.shareAsync(uri, {
-            UTI: '.pdf',
-            mimeType: 'application/pdf',
-            dialogTitle: `Bagikan Laporan Keuangan - ${periodeLabel}`,
-          });
-        } else {
-          await Print.printAsync({ html });
-        }
+        Alert.alert(
+          'Berbagi Tidak Tersedia',
+          'PDF berhasil dibuat, tetapi fitur berbagi tidak tersedia pada perangkat ini.'
+        );
       }
     } catch (err) {
-      console.error('Gagal download PDF:', err);
-      Alert.alert('Gagal Simpan', 'Gagal membuat file laporan PDF.');
+      console.error('Gagal membuat PDF:', err);
+      Alert.alert(
+        'Gagal Membuat PDF',
+        'Terjadi kesalahan saat membuat laporan PDF.'
+      );
     } finally {
       setIsDownloading(false);
     }
@@ -385,7 +374,7 @@ export default function PreviewLaporanModal({
 
             <View style={styles.docDivider} />
 
-            {/* TABEL 1: RINGKASAN KEUANGAN */}
+            {/* RINGKASAN KEUANGAN */}
             <View style={styles.previewSectionCard}>
               <View style={styles.previewSectionHeader}>
                 <Ionicons name="receipt-outline" size={16} color="#FFFFFF" />
@@ -413,7 +402,7 @@ export default function PreviewLaporanModal({
               </View>
             </View>
 
-            {/* TABEL 2: DETAIL PEMASUKAN */}
+            {/* DETAIL PEMASUKAN */}
             <View style={styles.previewSectionCard}>
               <View style={styles.previewSectionHeader}>
                 <Ionicons name="cash-outline" size={16} color="#FFFFFF" />
@@ -441,7 +430,7 @@ export default function PreviewLaporanModal({
                     ]}
                   >
                     <Text style={[styles.tableTdCell, { flex: 1.2, color: '#78665E' }]}>
-                      {item.tanggal || item.waktu}
+                      {item.tanggal || item.waktu || '-'}
                     </Text>
                     <Text style={[styles.tableTdCell, { flex: 1.8, fontWeight: '600' }]}>
                       {item.keterangan || (item.kasir ? `Penjualan (${item.kasir})` : 'Penjualan Kasir')}
@@ -462,7 +451,7 @@ export default function PreviewLaporanModal({
               </View>
             </View>
 
-            {/* TABEL 3: DETAIL PENGELUARAN (LENGKAP DI DALAM DOKUMEN CETAK) */}
+            {/* DETAIL PENGELUARAN */}
             <View style={styles.previewSectionCard}>
               <View style={styles.previewSectionHeader}>
                 <Ionicons name="arrow-down-circle-outline" size={16} color="#FFFFFF" />
@@ -490,10 +479,10 @@ export default function PreviewLaporanModal({
                     ]}
                   >
                     <Text style={[styles.tableTdCell, { flex: 1.2, color: '#78665E' }]}>
-                      {item.tanggal || item.waktu}
+                      {item.tanggal || item.waktu || '-'}
                     </Text>
                     <Text style={[styles.tableTdCell, { flex: 1.8, fontWeight: '600' }]}>
-                      {item.keterangan}
+                      {item.keterangan || '-'}
                     </Text>
                     <Text style={[styles.tableTdCell, { flex: 1.2, textAlign: 'center', color: '#55433B' }]}>
                       {item.kategori || item.supplier || 'Bahan'}
@@ -511,7 +500,7 @@ export default function PreviewLaporanModal({
               </View>
             </View>
 
-            {/* Catatan Cetak Tanggal */}
+            {/* TANGGAL CETAK */}
             <View style={styles.footerPrintRow}>
               <Text style={styles.footerPrintText}>
                 Dicetak pada: {todayFormatted}
@@ -519,7 +508,7 @@ export default function PreviewLaporanModal({
             </View>
           </ScrollView>
 
-          {/* FOOTER BAR: TOMBOL KEMBALI & CETAK DI BAGIAN BAWAH */}
+          {/* FOOTER TOMBOL */}
           <View style={styles.bottomBar}>
             <TouchableOpacity
               style={styles.btnKembaliBottom}
@@ -790,4 +779,3 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
 });
-

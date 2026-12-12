@@ -6,8 +6,7 @@ import {
   Modal,
   StyleSheet,
   TouchableOpacity,
-  ScrollView,
-  Platform,
+  ScrollView
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import formatCurrency from '../utils/formatCurrency';
@@ -52,20 +51,14 @@ export default function ReceiptModal({
     ? cashPaid
     : Number(transactionData?.amountPaid ?? totalPrice);
 
-  const handlePrint = () => {
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.print) {
-      try {
-        window.print();
-      } catch (e) {
-        // Fallback
-      }
-    }
-    Alert.alert(
-      'Simulasi Cetak Struk',
-      `Struk ${orderNumber} (${tableNo})\nTotal: ${formatCurrency(totalPrice)}\nMetode: ${paymentMethod}\n\n[Mode Simulasi] Cetak ke Printer Thermal 58mm hanya disimulasikan (belum terhubung ke printer fisik).`
-    );
-    if (onPrint) onPrint();
-  };
+const handlePrint = () => {
+  Alert.alert(
+    'Simulasi Cetak Struk',
+    `Struk ${orderNumber} (${tableNo})\nTotal: ${formatCurrency(totalPrice)}\nMetode: ${paymentMethod}\n\n[Mode Simulasi] Cetak ke Printer Thermal 58mm hanya disimulasikan (belum terhubung ke printer fisik).`
+  );
+
+  if (onPrint) onPrint();
+};
 
   return (
     <Modal

@@ -39,7 +39,8 @@
       "expo-secure-store",
       "expo-router",
       "expo-web-browser",
-      "expo-image"
+      "expo-image",
+      "expo-status-bar"
     ],
     "experiments": {
       "reactCompiler": true
@@ -51,8 +52,9 @@
         }
       },
       "eas": {
-        "projectId": "72c4691d-5481-44ec-bb81-feadf838ed29"
+        "projectId": "1cb54d18-939f-4662-9e75-6a786215c787"
       }
-    }
+    },
+    "owner": "hayaraa"
   }
 }
