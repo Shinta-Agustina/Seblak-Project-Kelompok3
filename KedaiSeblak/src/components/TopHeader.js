@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { useKasir } from '../context/KasirContext';
- 
+
 export default function TopHeader({ onToggleSidebar, isSidebarOpen, title, role }) {
   const { user: authUser, profile } = useAuth();
   const { activeTab } = useKasir();
@@ -12,7 +12,7 @@ export default function TopHeader({ onToggleSidebar, isSidebarOpen, title, role 
     : (role || authUser?.role || 'Kasir');
 
   const isOwner = userRole === 'Owner';
- 
+
   const getPageTitle = () => {
     if (title) return title;
     switch (activeTab) {
@@ -36,11 +36,11 @@ export default function TopHeader({ onToggleSidebar, isSidebarOpen, title, role 
  
   const avatarSource =
     typeof authUser?.avatar === 'string'
-      ? { uri: authUser.avatar }
-      : authUser?.avatar || (isOwner
-          ? { uri: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=120&auto=format&fit=crop&q=80' }
-          : require('../../assets/images/avatar-kasir.png'));
- 
+    ? { uri: authUser.avatar }
+    : authUser?.avatar || (isOwner
+      ? { uri: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=120&auto=format&fit=crop&q=80' }
+      : require('../../assets/images/avatar-kasir.png'));
+
   return (
     <View style={styles.container}>
       {/* Left Section: Hamburger & Title */}
@@ -72,7 +72,7 @@ export default function TopHeader({ onToggleSidebar, isSidebarOpen, title, role 
             resizeMode="cover"
           />
         </View>
-        <View style={styles.profileText}>
+          <View style={styles.profileText}>
           <Text style={styles.userName}>{displayName}</Text>
           <View style={styles.roleBadgeRow}>
             {isOwner && <Text style={styles.roleIcon}>👑</Text>}
@@ -85,7 +85,7 @@ export default function TopHeader({ onToggleSidebar, isSidebarOpen, title, role 
     </View>
   );
 }
- 
+
 const styles = StyleSheet.create({
   container: {
     height: 60,

@@ -166,14 +166,30 @@ export async function signUp(emailOrUsername, password, nama, role = 'kasir') {
 }
 
 // Logout dari Supabase Auth
+
 export async function signOut() {
-  const { error } = await supabase.auth.signOut();
-  // Reset koneksi Custom Tab di Android supaya login berikutnya mulai bersih.
+  // Logout hanya dari perangkat yang sedang digunakan.
+  // Tidak memutus sesi perangkat lain.
+  const { error } = await supabase.auth.signOut({
+    scope: 'local',
+  });
+
+  // Reset koneksi Custom Tab Android.
   if (Platform.OS === 'android') {
-    try { await WebBrowser.coolDownAsync(); } catch { }
+    try {
+      await WebBrowser.coolDownAsync();
+    } catch (err) {
+      console.warn('Reset browser gagal:', err?.message);
+    }
   }
-  if (error) throw error;
+
+  if (error) {
+    throw error;
+  }
+
+  return true;
 }
+
 
 // Mendapatkan sesi login aktif saat ini
 export async function getCurrentSession() {

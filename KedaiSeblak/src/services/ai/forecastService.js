@@ -160,7 +160,7 @@ export async function prediksiUntukMenu(namaMenu) {
   }
 
   if (nHari >= WINDOW) {
-    if (!modelLayak(modelMae, baselineMae)) {
+  if (!modelLayak(modelMae, baselineMae)) {
       return {
         ...dasar,
         prediksi: nilaiMa7 !== null ? Math.max(0, Math.round(nilaiMa7)) : null,
@@ -176,11 +176,11 @@ export async function prediksiUntukMenu(namaMenu) {
         const win = ambilWindow(deret);
         if (win) {
           const ternormalisasi = win.map((q) => normalisasi(q, mu, sigma));
-          const tensorInput = new Float32Array(ternormalisasi);
-          const inputBuffer = tensorInput.buffer.slice(
-            tensorInput.byteOffset,
-            tensorInput.byteOffset + tensorInput.byteLength
-          );
+    const tensorInput = new Float32Array(ternormalisasi);
+    const inputBuffer = tensorInput.buffer.slice(
+      tensorInput.byteOffset,
+      tensorInput.byteOffset + tensorInput.byteLength
+    );
           const outputs = await m.run([inputBuffer]);
           if (outputs && outputs[0] && outputs[0].byteLength >= 4) {
             const y = new Float32Array(outputs[0])[0];
