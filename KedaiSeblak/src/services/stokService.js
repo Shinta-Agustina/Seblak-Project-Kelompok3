@@ -127,20 +127,7 @@ export async function getStockMovements({ limit = 1000 } = {}) {
     );
   }
 
-  let expenseMap = {};
-
-  if (expenseIds.length > 0) {
-    const { data, error: expenseError } = await supabase
-      .from('pengeluaran')
-      .select('id, nama_pengeluaran')
-      .in('id', expenseIds);
-
-    if (expenseError) throw expenseError;
-
-    expenseMap = Object.fromEntries(
-      (data || []).map((item) => [item.id, item])
-    );
-  }
+  const expenseMap = {};
 
   return rows.map((movement) => ({
     ...movement,
@@ -151,8 +138,7 @@ export async function getStockMovements({ limit = 1000 } = {}) {
     satuan: stockMap[movement.stok_id]?.satuan || '',
     nomor_transaksi:
       transactionMap[movement.transaksi_id]?.nomor_transaksi || null,
-    nama_pengeluaran:
-      expenseMap[movement.pengeluaran_id]?.nama_pengeluaran || null,
+    nnama_pengeluaran: null,
   }));
 }
 

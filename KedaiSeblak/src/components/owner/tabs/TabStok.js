@@ -51,8 +51,12 @@ const getJenisStok = (item) => {
 };
 
 const getItemStatus = (item) => {
-  const sisa = Number(item?.sisa ?? item?.stok ?? 0);
-  const minimum = Number(item?.minimum ?? item?.stok_minimum ?? 1);
+  const sisa = Number(
+    item?.totalStok ?? item?.sisa ?? item?.stok ?? 0
+  );
+  const minimum = Number(
+    item?.minimum ?? item?.stok_minimum ?? 1
+  );
 
   if (sisa <= 0) return 'Habis';
   if (sisa <= minimum) return 'Menipis';
@@ -484,7 +488,7 @@ export default function TabStok({
         <Text style={styles.mobileStockInfoText}>
           Stok:{' '}
           <Text style={styles.mobileStockInfoStrong}>
-            {formatJumlah(item.sisa ?? item.stok ?? 0)}{' '}
+            formatJumlah(item.totalStok ?? item.sisa ?? item.stok ?? 0)
             {item.satuan || ''}
           </Text>
         </Text>
@@ -512,7 +516,7 @@ export default function TabStok({
       <Text style={styles.stockCategory}>{jenisFilter}</Text>
 
       <Text style={styles.stockQuantity}>
-        {formatJumlah(item.sisa ?? item.stok ?? 0)}{' '}
+        {formatJumlah(item.totalStok ?? item.sisa ?? item.stok ?? 0)}{' '}
         {item.satuan || ''}
       </Text>
 
