@@ -45,20 +45,6 @@ const formatJumlah = (value) =>
     maximumFractionDigits: 2,
   });
 
-const getSatuanPakai = (satuanStok) => {
-  const satuan = String(satuanStok || 'pcs').trim().toLowerCase();
-
-  if (['kg', 'kilogram'].includes(satuan)) {
-    return { label: 'gram', faktor: 1000 };
-  }
-
-  if (['liter', 'l'].includes(satuan)) {
-    return { label: 'ml', faktor: 1000 };
-  }
-
-  return { label: satuan || 'pcs', faktor: 1 };
-};
-
 const getImageSource = (foto) => {
   if (!foto) return null;
   if (typeof foto === 'number') return foto;
@@ -76,7 +62,7 @@ const getUnitPembelian = (catatan = '') => {
   return String(match?.[1] || 'pcs').trim().toLowerCase();
 };
 
-// Fungsi konversi pembelian ke satuan stok.
+// Konversi pembelian ke satuan stok.
 const konversiJumlah = (
   jumlah,
   satuanBeli,
@@ -143,10 +129,14 @@ export default function StockEditModal({
   const [isiPerPack, setIsiPerPack] = useState('');
   const [hargaDigits, setHargaDigits] = useState('');
   const [stokKasir, setStokKasir] = useState('');
+  const [minimumStok, setMinimumStok] = useState('0');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const satuanStok = item?.satuan || 'pcs';
+  const satuanStok = String(item?.satuan || 'pcs')
+    .trim()
+    .toLowerCase();
+
   const safeExpenses = Array.isArray(expenses) ? expenses : [];
   const safeStockMovements = Array.isArray(stockMovements)
     ? stockMovements
@@ -158,12 +148,23 @@ export default function StockEditModal({
     const harga = Number(item.hargaJual ?? item.harga_jual ?? 0);
 
     setIsiPerPack(
-      item.isiPerPack != null ? String(item.isiPerPack) : ''
+      item.isiPerPack != null
+        ? String(item.isiPerPack)
+        : item.isi_per_pack != null
+          ? String(item.isi_per_pack)
+          : ''
     );
+
     setHargaDigits(harga > 0 ? String(Math.round(harga)) : '');
+
     setStokKasir(
       item.stokKasir != null ? String(item.stokKasir) : '0'
     );
+
+    setMinimumStok(
+      String(item.stok_minimum ?? item.minimum ?? 0)
+    );
+
     setError('');
     setSaving(false);
   }, [
@@ -172,7 +173,10 @@ export default function StockEditModal({
     item?.hargaJual,
     item?.harga_jual,
     item?.isiPerPack,
+    item?.isi_per_pack,
     item?.stokKasir,
+    item?.stok_minimum,
+    item?.minimum,
   ]);
 
   if (!item) return null;
@@ -182,15 +186,15 @@ export default function StockEditModal({
     toNumber(item.sisa ?? item.stok)
   );
 
-  const minimum = Math.max(
-    0,
-    toNumber(item.minimum ?? item.stok_minimum)
+  const minimum = Math.max(0, toNumber(minimumStok));
+
+  const imageSource = getImageSource(
+    item.foto || item.image || item.foto_url
   );
 
-  const imageSource = getImageSource(item.foto || item.image || item.foto_url);
   const isiAngka = toNumber(isiPerPack);
 
-  // Hitung perubahan stok berdasarkan isi pack/kg yang sedang diketik.
+  // Hitung perubahan stok berdasarkan isi pack/kg.
   const pembelianBahan = safeExpenses.filter(
     (expense) => String(expense.stok_id) === String(item.id)
   );
@@ -198,7 +202,7 @@ export default function StockEditModal({
   const tambahanPreview = pembelianBahan.reduce((total, expense) => {
     const jumlahKonversi = konversiJumlah(
       expense.jumlah,
-      getUnitPembelian(expense.catatan),
+      expense.satuanBeli || getUnitPembelian(expense.catatan),
       satuanStok,
       isiAngka
     );
@@ -236,16 +240,17 @@ export default function StockEditModal({
 
   const sisaPreview = Math.max(0, sisa + tambahanPreview);
 
-  const warnaStok =
-    sisaPreview <= 0
-      ? COLORS.red
-      : sisaPreview <= minimum
-        ? COLORS.amber
-        : COLORS.green;
-
   const stokKasirAngka = toNumber(stokKasir);
   const stokTotal = sisaPreview + stokKasirAngka;
   const stokCadangan = sisaPreview;
+
+  // Status minimum menggunakan stok total Gudang + Kasir.
+  const warnaStok =
+    stokTotal <= 0
+      ? COLORS.red
+      : stokTotal <= minimum
+        ? COLORS.amber
+        : COLORS.green;
 
   const hargaTampil = hargaDigits
     ? Number(hargaDigits).toLocaleString('id-ID')
@@ -257,6 +262,7 @@ export default function StockEditModal({
     const harga = Number(hargaDigits);
     const isi = toNumber(isiPerPack);
     const alokasi = stokKasirAngka;
+    const minimumValue = toNumber(minimumStok);
 
     if (!Number.isFinite(harga) || harga <= 0) {
       setError('Harga jual harus lebih dari 0.');
@@ -269,16 +275,28 @@ export default function StockEditModal({
     }
 
     if (
+      !Number.isInteger(minimumValue) ||
+      minimumValue < 0
+    ) {
+      setError('Stok minimum tidak valid.');
+      return;
+    }
+
+    if (
       !Number.isInteger(alokasi) ||
       alokasi < 0 ||
       alokasi > stokTotal
     ) {
-      setError('Alokasi Kasir tidak boleh melebihi stok total yang tersedia.');
+      setError(
+        'Alokasi Kasir tidak boleh melebihi stok total yang tersedia.'
+      );
       return;
     }
 
     if (typeof onSavePengaturan !== 'function') {
-      setError('Penyimpanan belum dihubungkan ke halaman Stok Bahan.');
+      setError(
+        'Penyimpanan belum dihubungkan ke halaman Stok Bahan.'
+      );
       return;
     }
 
@@ -286,9 +304,11 @@ export default function StockEditModal({
 
     try {
       await onSavePengaturan(item, {
+        satuan: satuanStok,
         hargaJual: harga,
         isiPerPack: isi,
         stokKasir: alokasi,
+        minimum: minimumValue,
       });
 
       if (typeof onClose === 'function') {
@@ -312,7 +332,10 @@ export default function StockEditModal({
         <View style={styles.card}>
           <View style={styles.header}>
             <Ionicons name="create-outline" size={24} color="#FFFFFF" />
-            <Text style={styles.headerTitle}>Edit Detail Stok Bahan</Text>
+
+            <Text style={styles.headerTitle}>
+              Edit Detail Stok Bahan
+            </Text>
 
             <TouchableOpacity
               onPress={onClose}
@@ -329,6 +352,7 @@ export default function StockEditModal({
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
+            {/* IDENTITAS BAHAN */}
             <View
               style={[
                 styles.identity,
@@ -378,6 +402,7 @@ export default function StockEditModal({
 
             <View style={styles.divider} />
 
+            {/* HARGA JUAL */}
             <View style={styles.fieldHeader}>
               <Ionicons
                 name="pricetag-outline"
@@ -409,6 +434,41 @@ export default function StockEditModal({
               </View>
             </View>
 
+            {/* STOK MINIMUM */}
+            <View style={[styles.fieldHeader, { marginTop: 18 }]}>
+              <Ionicons
+                name="alert-circle-outline"
+                size={22}
+                color={COLORS.primary}
+              />
+              <Text style={styles.fieldLabel}>Stok Minimum</Text>
+            </View>
+
+            <View style={styles.inputRow}>
+              <View style={styles.inputWrap}>
+                <TextInput
+                  style={styles.input}
+                  value={minimumStok}
+                  onChangeText={(text) =>
+                    setMinimumStok(text.replace(/[^0-9]/g, ''))
+                  }
+                  keyboardType="numeric"
+                  placeholder="Contoh: 10"
+                  placeholderTextColor="#B9ACA8"
+                  editable={!saving}
+                />
+              </View>
+
+              <View style={styles.addon}>
+                <Text style={styles.addonText}>{satuanStok}</Text>
+              </View>
+            </View>
+
+            <Text style={styles.helperText}>
+              Batas minimum persediaan bahan sebelum perlu ditambah.
+            </Text>
+
+            {/* ISI PER PACK / KG */}
             <View style={[styles.fieldHeader, { marginTop: 18 }]}>
               <Ionicons
                 name="cube-outline"
@@ -423,9 +483,9 @@ export default function StockEditModal({
                 <TextInput
                   style={styles.input}
                   value={isiPerPack}
-                  onChangeText={(text) => {
-                    setIsiPerPack(text.replace(/[^0-9.,]/g, ''));
-                  }}
+                  onChangeText={(text) =>
+                    setIsiPerPack(text.replace(/[^0-9.,]/g, ''))
+                  }
                   keyboardType="decimal-pad"
                   placeholder="Contoh: 20"
                   placeholderTextColor="#B9ACA8"
@@ -442,6 +502,7 @@ export default function StockEditModal({
               Masukkan jumlah pcs atau biji dalam satu pack atau satu kg.
             </Text>
 
+            {/* ALOKASI STOK KASIR */}
             <View style={[styles.fieldHeader, { marginTop: 18 }]}>
               <Ionicons
                 name="storefront-outline"
@@ -473,6 +534,7 @@ export default function StockEditModal({
               </View>
             </View>
 
+            {/* RINGKASAN STOK */}
             <View style={styles.tip}>
               <Ionicons
                 name="information-circle-outline"
@@ -492,8 +554,11 @@ export default function StockEditModal({
               </Text>
             </View>
 
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+            {error ? (
+              <Text style={styles.error}>{error}</Text>
+            ) : null}
 
+            {/* TOMBOL */}
             <View style={[styles.actions, compact && { gap: 10 }]}>
               <TouchableOpacity
                 style={[

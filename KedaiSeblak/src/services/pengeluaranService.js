@@ -419,18 +419,55 @@ export async function createExpense(values, userId) {
     throw new Error('Total pembelian harus lebih besar dari Rp 0.');
   }
 
+  const satuanBeli = String(values.satuan || 'pcs')
+    .trim()
+    .toLowerCase();
+
+  const stokId = values.stok_id || await cariStokId(nama);
+
+  let isiPerPack = 0;
+
+  if (stokId && ['pack', 'pak', 'kg'].includes(satuanBeli)) {
+    const { data: stok, error: stokError } = await supabase
+      .from('stok_bahan')
+      .select('isi_per_pack')
+      .eq('id', stokId)
+      .single();
+
+    if (stokError) throw stokError;
+
+    isiPerPack = Number(stok?.isi_per_pack || 0);
+
+    if (isiPerPack <= 0) {
+      throw new Error(
+        `Isi per Pack / Kg untuk ${nama} harus diatur terlebih dahulu.`
+      );
+    }
+  }
+
+  const satuanDasar = ['pack', 'pak', 'kg'].includes(satuanBeli)
+    ? 'pcs'
+    : satuanBeli;
+
+  const jumlahStok = ['pack', 'pak', 'kg'].includes(satuanBeli)
+    ? jumlah * isiPerPack
+    : jumlah;
+
   const payload = {
     nama_pengeluaran: nama,
-    kategori: values.kategori || 'Lainnya',
+    bahan_nama: nama,
+    bahan_satuan: satuanDasar,
     jumlah,
+    jumlah_stok: jumlahStok,
+    kategori: values.kategori || 'Lainnya',
     harga_satuan: hargaSatuan,
     catatan: [
-      `Satuan: ${String(values.satuan || 'pcs').trim()}`,
+      `Satuan: ${satuanBeli}`,
       values.supplier ? `Supplier: ${values.supplier}` : null,
       values.catatan || null,
     ].filter(Boolean).join('; '),
     dibuat_oleh: userId || null,
-    stok_id: await cariStokId(nama),
+    stok_id: stokId,
   };
 
   const tanggal =

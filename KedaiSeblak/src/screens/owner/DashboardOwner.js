@@ -190,6 +190,12 @@ export default function DashboardOwnerScreen({ navigation }) {
               r.stok_bahan?.satuan ||
               'pcs',
 
+            satuanBeli:
+              r.satuanBeli ||
+              r.satuan ||
+              r.bahan_satuan ||
+              'pcs',
+
             supplier: r.supplier || '-',
 
             fotoItem: r.fotoItem || r.foto_item || null,
@@ -280,6 +286,8 @@ export default function DashboardOwnerScreen({ navigation }) {
             kategori: r.kategori,
             sisa: Number(r.stok || 0),
             stokAwal: Number(r.stok || 0),
+            totalStok:
+              Number(r.stok || 0) + Number(r.stokKasir || 0),
             minimum: Number(r.stok_minimum || 0),
             satuan: r.satuan,
             terpakaiHariIni: 0,
@@ -403,19 +411,6 @@ export default function DashboardOwnerScreen({ navigation }) {
           0,
       });
 
-      if (
-        current &&
-        Number(current.sisa) !== Number(updatedItem.sisa)
-      ) {
-        await recordStockMutation({
-          stok_id: updatedItem.id,
-          tipe: 'penyesuaian',
-          jumlah: Number(updatedItem.sisa),
-          keterangan: 'Penyesuaian stok (stock opname)',
-          dibuat_oleh: user?.id,
-        });
-      }
-
       await refreshOwnerData();
     } catch (error) {
       console.error(
@@ -438,6 +433,8 @@ export default function DashboardOwnerScreen({ navigation }) {
 
 
 
+
+
   const handleAddExpense = async (newExpense) => {
     try {
       const qty = parseQuantity(newExpense.jumlah);
@@ -449,7 +446,7 @@ export default function DashboardOwnerScreen({ navigation }) {
         newExpense.keterangan || newExpense.nama || ''
       ).trim();
 
-      const satuanBeli = String(newExpense.satuan || '')
+      const satuanBeli = String(newExpense.satuan || 'pcs')
         .trim()
         .toLowerCase();
 
@@ -470,18 +467,31 @@ export default function DashboardOwnerScreen({ navigation }) {
           normalizeName(item.nama) === normalizeName(namaBahan)
       );
 
-      if (!targetItem) {
-        throw new Error(
-          `Bahan "${namaBahan}" tidak ditemukan di daftar stok.`
+      // Tentukan jumlah stok dalam satuan dasar.
+      let jumlahStok = qty;
+
+      if (targetItem) {
+        const isiPerPack =
+          targetItem.isiPerPack ?? targetItem.isi_per_pack;
+
+        jumlahStok = convertStockUnit(
+          qty,
+          satuanBeli,
+          targetItem.satuan,
+          isiPerPack
         );
+
+        if (jumlahStok === null || jumlahStok <= 0) {
+          throw new Error(
+            `Satuan pembelian (${satuanBeli}) tidak dapat dikonversi ke ${targetItem.satuan}. Periksa Isi per Pack / Kg di Detail Stok Bahan.`
+          );
+        }
       }
 
-      // Simpan pembelian terlebih dahulu.
-      // Konversi dan penambahan stok dilakukan setelah
-      // pengaturan satuan tersedia di Detail Stok Bahan.
-      await createExpense(
+      // Simpan pembelian. Trigger database menangani mutasi stok.
+      const expense = await createExpense(
         {
-          stok_id: targetItem.id,
+          stok_id: targetItem?.id || null,
           tanggal:
             tanggalIndoKeISO(newExpense.tanggalStr) || undefined,
           waktu: newExpense.waktu,
@@ -491,8 +501,10 @@ export default function DashboardOwnerScreen({ navigation }) {
           nama: namaBahan,
           kategori: newExpense.kategori,
           jumlah: qty,
+          jumlah_stok: jumlahStok,
           total,
           harga_satuan: total / qty,
+          satuan: satuanBeli,
           catatan: [
             `Satuan: ${satuanBeli}`,
             `Supplier: ${newExpense.supplier || '-'}`,
@@ -501,12 +513,20 @@ export default function DashboardOwnerScreen({ navigation }) {
         user?.id
       );
 
+      if (!expense?.id) {
+        throw new Error(
+          'ID pembelian tidak ditemukan setelah penyimpanan.'
+        );
+      }
+
+      // Mutasi stok ditangani oleh trigger database.
       await refreshOwnerData();
     } catch (error) {
       console.error('Gagal menambahkan pembelian:', error);
       throw error;
     }
   };
+
 
   // ==========================================
   // EDIT PENGELUARAN
@@ -846,7 +866,6 @@ export default function DashboardOwnerScreen({ navigation }) {
                 stockMovements={stockMovements}
                 expenses={expenses}
                 onUpdateItem={handleUpdateItem}
-                onTerimaStok={handleTerimaStok}
                 initialFilterStatus={stockPresetFilter}
               />
             )}
