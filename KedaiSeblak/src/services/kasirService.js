@@ -34,9 +34,11 @@ async function invokeManageCashier(payload) {
 
   if (error) {
     let message = error.message || 'Permintaan ke server gagal.';
+    let status;
 
     try {
       const response = error.context;
+      status = response?.status;
 
       if (response && typeof response.json === 'function') {
         const responseData = await response.json();
@@ -50,7 +52,9 @@ async function invokeManageCashier(payload) {
       // Gunakan pesan error awal.
     }
 
-    throw new Error(message);
+    const wrapped = new Error(message);
+    if (status !== undefined) wrapped.status = status;
+    throw wrapped;
   }
 
   if (data?.error) {
@@ -58,6 +62,146 @@ async function invokeManageCashier(payload) {
   }
 
   return data;
+}
+
+async function syncProfileFields(id, fields = {}) {
+  const profilePatch = {};
+
+  if (fields.nama !== undefined) {
+    profilePatch.nama = fields.nama;
+  }
+
+  if (fields.status !== undefined) {
+    profilePatch.status = fields.status;
+  }
+
+  if (Object.keys(profilePatch).length === 0) return;
+
+  const { error } = await supabase
+    .from('profiles')
+    .update(profilePatch)
+    .eq('id', id);
+
+  if (error) {
+    console.warn('Sinkronisasi tabel profiles gagal:', error.message);
+  }
+}
+
+async function updateCashierDirect(id, dbPatch) {
+  const { data, error } = await supabase
+    .from('kasir')
+    .update(dbPatch)
+    .eq('id', id)
+    .select(cashierSelect)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Gagal memperbarui data kasir: ${error.message}`);
+  }
+
+  if (!data) {
+    const { data: existing } = await supabase
+      .from('kasir')
+      .select('id')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (!existing) {
+      throw new Error('Kasir tidak ditemukan.');
+    }
+
+    throw new Error(
+      'Perubahan ditolak oleh server. Pastikan akun Anda terdaftar sebagai Owner aktif.'
+    );
+  }
+
+  await syncProfileFields(id, dbPatch);
+
+  return data;
+}
+
+async function hasCashierHistory(id) {
+  const checks = await Promise.all([
+    supabase
+      .from('shift_kasir')
+      .select('id', { count: 'exact', head: true })
+      .eq('kasir_id', id),
+    supabase
+      .from('transaksi')
+      .select('id', { count: 'exact', head: true })
+      .eq('kasir_id', id),
+    supabase
+      .from('mutasi_stok')
+      .select('id', { count: 'exact', head: true })
+      .eq('dibuat_oleh', id),
+    supabase
+      .from('pengeluaran')
+      .select('id', { count: 'exact', head: true })
+      .eq('dibuat_oleh', id),
+    supabase
+      .from('permintaan_stok')
+      .select('id', { count: 'exact', head: true })
+      .or(`diajukan_oleh.eq.${id},diproses_oleh.eq.${id}`),
+  ]);
+
+  return checks.some((res) => !res.error && (res.count ?? 0) > 0);
+}
+
+async function deleteCashierDirect(id) {
+  const hasHistory = await hasCashierHistory(id);
+
+  if (hasHistory) {
+    await setCashierStatus(id, 'nonaktif');
+    return 'nonaktif';
+  }
+
+  const { data: deletedRows, error: deleteError } = await supabase
+    .from('kasir')
+    .delete()
+    .eq('id', id)
+    .select('id');
+
+  if (deleteError) {
+    if (
+      deleteError.code === '23503' ||
+      /foreign key|constraint/i.test(String(deleteError.message))
+    ) {
+      await setCashierStatus(id, 'nonaktif');
+      return 'nonaktif';
+    }
+
+    throw new Error(`Gagal menghapus data kasir: ${deleteError.message}`);
+  }
+
+  if (!deletedRows || deletedRows.length === 0) {
+    const { data: existing } = await supabase
+      .from('kasir')
+      .select('id')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (!existing) {
+      throw new Error('Kasir tidak ditemukan.');
+    }
+
+    throw new Error(
+      'Penghapusan ditolak oleh server. Pastikan akun Anda terdaftar sebagai Owner aktif.'
+    );
+  }
+
+  const { data: deletedProfile, error: profileDeleteError } = await supabase
+    .from('profiles')
+    .delete()
+    .eq('id', id)
+    .ilike('role', 'kasir')
+    .select('id');
+
+  if (profileDeleteError || !deletedProfile?.length) {
+    // Jika RLS profiles tidak mengizinkan DELETE, nonaktifkan agar tidak bisa login lagi.
+    await syncProfileFields(id, { status: 'nonaktif' });
+  }
+
+  return 'dihapus';
 }
 
 // =========================================
@@ -210,15 +354,31 @@ export async function updateCashier(id, values = {}) {
     throw new Error('Tidak ada perubahan data yang disimpan.');
   }
 
-  const result = await invokeManageCashier(payload);
+  const dbPatch = {};
 
-  if (!result?.cashier?.id) {
-    throw new Error(
-      'Server tidak mengembalikan data kasir setelah diperbarui.'
-    );
+  if (payload.nama !== undefined) dbPatch.nama = payload.nama;
+  if (payload.no_telepon !== undefined) dbPatch.no_telepon = payload.no_telepon;
+  if (payload.status !== undefined) dbPatch.status = payload.status;
+
+  try {
+    const result = await invokeManageCashier(payload);
+
+    if (!result?.cashier?.id) {
+      throw new Error(
+        'Server tidak mengembalikan data kasir setelah diperbarui.'
+      );
+    }
+
+    await syncProfileFields(id, dbPatch);
+
+    return result.cashier;
+  } catch (error) {
+    if (payload.email !== undefined || error?.status === 401) {
+      throw error;
+    }
+
+    return await updateCashierDirect(id, dbPatch);
   }
-
-  return result.cashier;
 }
 
 // =========================================
@@ -260,28 +420,13 @@ export async function updateCashierPassword(
 // =========================================
 
 export async function setCashierStatus(id, status) {
-  if (!id) {
-    throw new Error('ID kasir tidak ditemukan.');
-  }
-
-  const result = await invokeManageCashier({
-    action: 'update',
-    cashierId: id,
+  return await updateCashier(id, {
     status: normalizeStatus(status),
   });
-
-  if (!result?.cashier?.id) {
-    throw new Error(
-      'Gagal memperbarui status kasir.'
-    );
-  }
-
-  return result.cashier;
 }
 
 // =========================================
-// MENONAKTIFKAN AKUN KASIR
-// Soft delete, bukan menghapus akun permanen.
+// MENGHAPUS / MENONAKTIFKAN AKUN KASIR
 // =========================================
 
 export async function deleteCashier(id) {
@@ -289,15 +434,22 @@ export async function deleteCashier(id) {
     throw new Error('ID kasir tidak ditemukan.');
   }
 
-  // Coba hapus permanen (hanya berhasil bila kasir belum punya riwayat).
+  // Coba hapus permanen lewat Edge Function (hanya berhasil bila kasir belum punya riwayat).
   try {
     await invokeManageCashier({ action: 'delete', cashierId: id });
     return 'dihapus';
   } catch (error) {
-    if (!/riwayat|nonaktifkan/i.test(String(error.message))) throw error;
-  }
+    const msg = String(error?.message || '');
 
-  // Sudah punya riwayat -> nonaktifkan (akun tidak bisa login lagi).
-  const result = await setCashierStatus(id, 'nonaktif');
-  return result?.id ? 'nonaktif' : 'nonaktif';
+    if (/riwayat|nonaktifkan|foreign key|constraint/i.test(msg) || error?.status === 409) {
+      await setCashierStatus(id, 'nonaktif');
+      return 'nonaktif';
+    }
+
+    if (error?.status === 401) {
+      throw error;
+    }
+
+    return await deleteCashierDirect(id);
+  }
 }

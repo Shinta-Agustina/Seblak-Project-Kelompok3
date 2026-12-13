@@ -39,13 +39,13 @@ const json = (body: unknown, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
-const EMAIL_DOMAIN = "kedaiseblak.com";
+const EMAIL_DOMAIN = "gmail.com";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_RE = /^[a-z0-9._@+-]{3,60}$/;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KOLOM_KASIR =
-  "id, kode_kasir, nama, username, no_telepon, status, is_utama, created_at, updated_at";
+  "id, kode_kasir, nama, username, no_telepon, status, created_at, updated_at";
 
 type Admin = ReturnType<typeof createClient>;
 // deno-lint-ignore no-explicit-any
@@ -54,9 +54,12 @@ type Body = Record<string, any>;
 const teks = (v: unknown) => String(v ?? "").trim();
 const atauNull = (v: unknown) => (teks(v) === "" ? null : teks(v));
 
-// kebalikan toEmail(): "budi@kedaiseblak.com" -> "budi"; email lain tetap utuh
-const usernameDariEmail = (email: string) =>
-  email.endsWith(`@${EMAIL_DOMAIN}`) ? email.split("@")[0] : email;
+// kebalikan toEmail(): "budi@gmail.com" -> "budi"; email lain tetap utuh
+const usernameDariEmail = (email: string) => {
+  if (email.endsWith(`@${EMAIL_DOMAIN}`)) return email.split("@")[0];
+  if (email.endsWith("@kedaiseblak.com")) return email.split("@")[0];
+  return email;
+};
 
 const statusValid = (v: unknown): v is "aktif" | "nonaktif" =>
   v === "aktif" || v === "nonaktif";
@@ -68,7 +71,23 @@ async function aturLogin(admin: Admin, id: string, status: "aktif" | "nonaktif")
 }
 
 async function ambilKasir(admin: Admin, id: string) {
-  const { data } = await admin.from("kasir").select(KOLOM_KASIR).eq("id", id).maybeSingle();
+  const { data, error } = await admin
+    .from("kasir")
+    .select(KOLOM_KASIR)
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) {
+    console.error("GAGAL MENGAMBIL KASIR:", {
+      id,
+      code: error.code,
+      message: error.message,
+      details: error.details,
+    });
+
+    throw new Error(`Gagal mengambil data kasir: ${error.message}`);
+  }
+
   return data;
 }
 
@@ -122,15 +141,20 @@ async function buat(admin: Admin, b: Body) {
 
   // Ulangi bila kode kasir bentrok karena dua owner menambah bersamaan
   for (let percobaan = 0; percobaan < 3; percobaan++) {
-    const { error } = await admin.from("kasir").insert({
+    // deno-lint-ignore no-explicit-any
+    const rowInsert: Record<string, any> = {
       id,
       kode_kasir: await kodeBerikutnya(admin),
       nama,
       username,
       no_telepon: atauNull(b.no_telepon),
-      is_utama: b.is_utama === true,
       status,
-    });
+    };
+    if (b.is_utama !== undefined) {
+      rowInsert.is_utama = b.is_utama === true;
+    }
+
+    const { error } = await admin.from("kasir").insert(rowInsert);
     galat = error;
     if (!error || error.code !== "23505" || !/kode_kasir/.test(error.message)) break;
   }
@@ -221,6 +245,20 @@ async function ubah(admin: Admin, b: Body) {
     );
   }
 
+  if (patch.nama !== undefined || patch.status !== undefined) {
+    // Sinkronkan nama/status ke tabel profiles agar sesi & login tetap konsisten
+    const profilePatch: Record<string, unknown> = {};
+    if (patch.nama !== undefined) profilePatch.nama = patch.nama;
+    if (patch.status !== undefined) profilePatch.status = patch.status;
+    const { error: errProfile } = await admin
+      .from("profiles")
+      .update(profilePatch)
+      .eq("id", id);
+    if (errProfile) {
+      console.error("Gagal menyinkronkan profiles:", errProfile.message);
+    }
+  }
+
   if (patch.status) {
     const { error } = await aturLogin(admin, id, patch.status);
     if (error) {
@@ -263,15 +301,16 @@ async function hapus(admin: Admin, b: Body) {
   const hitung = (tabel: string, filter: (q: any) => any) =>
     filter(admin.from(tabel).select("id", { count: "exact", head: true }));
 
-  const [shift, mutasi, pengeluaran, permintaan] = await Promise.all([
+  const [shift, transaksi, mutasi, pengeluaran, permintaan] = await Promise.all([
     hitung("shift_kasir", (q) => q.eq("kasir_id", id)),
+    hitung("transaksi", (q) => q.eq("kasir_id", id)),
     hitung("mutasi_stok", (q) => q.eq("dibuat_oleh", id)),
     hitung("pengeluaran", (q) => q.eq("dibuat_oleh", id)),
     hitung("permintaan_stok", (q) =>
       q.or(`diajukan_oleh.eq.${id},diproses_oleh.eq.${id}`)),
   ]);
 
-  if ([shift, mutasi, pengeluaran, permintaan].some((r) => (r.count ?? 0) > 0)) {
+  if ([shift, transaksi, mutasi, pengeluaran, permintaan].some((r) => !r.error && (r.count ?? 0) > 0)) {
     return json(
       { error: "Kasir ini sudah punya riwayat shift/transaksi. Nonaktifkan saja, jangan dihapus." },
       409,
@@ -279,10 +318,18 @@ async function hapus(admin: Admin, b: Body) {
   }
 
   const { error: e1 } = await admin.from("kasir").delete().eq("id", id);
-  if (e1) return json({ error: `Gagal menghapus data kasir: ${e1.message}` }, 409);
+  if (e1) {
+    if (e1.code === "23503") {
+      return json(
+        { error: "Kasir ini sudah punya riwayat shift/transaksi. Nonaktifkan saja, jangan dihapus." },
+        409,
+      );
+    }
+    return json({ error: `Gagal menghapus data kasir: ${e1.message}` }, 409);
+  }
 
   const { error: e2 } = await admin
-    .from("profiles").delete().eq("id", id).eq("role", "kasir");
+    .from("profiles").delete().eq("id", id).ilike("role", "kasir");
   if (e2) return json({ error: `Gagal menghapus profil: ${e2.message}` }, 409);
 
   await admin.from("users").delete().eq("id", id); // tabel lama; abaikan bila kosong
@@ -315,10 +362,26 @@ Deno.serve(async (req) => {
     const { data: sesi, error: errSesi } = await admin.auth.getUser(token);
     if (errSesi || !sesi?.user) return json({ error: "Sesi tidak valid" }, 401);
 
-    const { data: profil } = await admin
-      .from("profiles").select("role,status").eq("id", sesi.user.id).maybeSingle();
-    if (!profil || profil.role !== "owner" || profil.status !== "aktif") {
-      return json({ error: "Hanya owner yang dapat mengelola kasir" }, 403);
+
+    const { data: profil, error: profilError } = await admin
+      .from("profiles")
+      .select("id, nama, role, status")
+      .eq("id", sesi.user.id)
+      .maybeSingle();
+
+    if (profilError) {
+      console.error("ERROR PROFIL:", profilError);
+    }
+
+    if (
+      !profil ||
+      String(profil.role || "").toLowerCase() !== "owner" ||
+      String(profil.status || "").toLowerCase() !== "aktif"
+    ) {
+      return json(
+        { error: "Hanya owner yang dapat mengelola kasir" },
+        403
+      );
     }
 
     let body: Body;
