@@ -90,7 +90,7 @@ const convertStockUnit = (
   if (qty <= 0) return null;
   if (beli === stok) return qty;
 
-  if (['pack', 'pak'].includes(beli) && stok === 'pcs') {
+  if (['pack', 'pak', 'kg'].includes(beli) && stok === 'pcs') {
     const isi = parseQuantity(isiPerPack);
     return isi > 0 ? qty * isi : null;
   }
@@ -233,7 +233,7 @@ export default function DashboardOwnerScreen({ navigation }) {
 
       const movements =
         movementsResult.status === 'fulfilled' &&
-        Array.isArray(movementsResult.value)
+          Array.isArray(movementsResult.value)
           ? movementsResult.value
           : [];
 
@@ -278,7 +278,17 @@ export default function DashboardOwnerScreen({ navigation }) {
             sisa: Number(r.stok || 0),
             stokAwal: Number(r.stok || 0),
             minimum: Number(r.stok_minimum || 0),
+            stok_minimum: Number(r.stok_minimum || 0),
             satuan: r.satuan,
+
+            isiPerPack:
+              r.isi_per_pack != null
+                ? Number(r.isi_per_pack)
+                : null,
+
+            isi_per_pack: r.isi_per_pack ?? null,
+
+            stokKasir: Number(r.stokKasir || 0),
             terpakaiHariIni: 0,
             estimasiHabisHari: 0,
             hargaBeli: Number(r.harga_satuan || 0),
@@ -369,25 +379,65 @@ export default function DashboardOwnerScreen({ navigation }) {
         (item) => String(item.id) === String(updatedItem.id)
       );
 
+      const kategoriStok = String(
+        updatedItem.kategori ?? current?.kategori ?? ''
+      ).trim().toLowerCase();
+
+      const isBumbu = kategoriStok === 'bumbu';
+
       await updateStock(updatedItem.id, {
         nama_bahan: updatedItem.nama,
         kategori: updatedItem.kategori,
         satuan: updatedItem.satuan,
-        stok_minimum: Number(updatedItem.minimum || 0),
-        harga_satuan: Number(updatedItem.hargaBeli || 0),
 
-        harga_jual: Number(
-          updatedItem.hargaJual ??
-          updatedItem.harga_jual ??
-          current?.hargaJual ??
+        stok_minimum: Number(
+          updatedItem.minimum ??
+          updatedItem.stok_minimum ??
+          current?.minimum ??
+          current?.stok_minimum ??
           0
         ),
+
+        harga_satuan: Number(
+          updatedItem.hargaBeli ??
+          current?.hargaBeli ??
+          current?.harga_satuan ??
+          0
+        ),
+
+        ...(isBumbu
+          ? { harga_jual: null }
+          : {
+            harga_jual: Number(
+              updatedItem.hargaJual ??
+              updatedItem.harga_jual ??
+              current?.hargaJual ??
+              current?.harga_jual ??
+              0
+            ),
+          }),
+
+        isi_per_pack:
+          updatedItem.isiPerPack ??
+          updatedItem.isi_per_pack ??
+          current?.isiPerPack ??
+          current?.isi_per_pack ??
+          null,
 
         jumlah_per_porsi:
           updatedItem.jumlahPerPorsi ??
           updatedItem.jumlah_per_porsi ??
           current?.jumlahPerPorsi ??
           null,
+
+        ...(isBumbu
+          ? {}
+          : {
+            stokKasir:
+              updatedItem.stokKasir !== undefined
+                ? Number(updatedItem.stokKasir)
+                : undefined,
+          }),
       });
 
       if (
@@ -405,10 +455,7 @@ export default function DashboardOwnerScreen({ navigation }) {
 
       await refreshOwnerData();
     } catch (error) {
-      console.error(
-        'Gagal memperbarui stok:',
-        error.message
-      );
+      console.error('Gagal memperbarui stok:', error.message);
 
       Alert.alert(
         'Gagal',
@@ -506,15 +553,6 @@ export default function DashboardOwnerScreen({ navigation }) {
 
       const stokId = expense.stok_id || targetItem.id;
 
-      await recordStockMutation({
-        stok_id: stokId,
-        tipe: 'masuk',
-        jumlah: qtyKonversi,
-        keterangan: `Pembelian ${qty} ${satuanBeli} ${namaBahan}`,
-        dibuat_oleh: user?.id,
-        pengeluaran_id: expense.id,
-      });
-
       await updateStock(stokId, {
         harga_satuan: total / qtyKonversi,
       });
@@ -536,7 +574,7 @@ export default function DashboardOwnerScreen({ navigation }) {
 
       const totalValue =
         updatedExpense.total !== undefined &&
-        updatedExpense.total !== null
+          updatedExpense.total !== null
           ? updatedExpense.total
           : updatedExpense.nominal;
 

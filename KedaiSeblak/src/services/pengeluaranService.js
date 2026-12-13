@@ -425,22 +425,24 @@ export async function createExpense(values, userId) {
 
   const stokId = values.stok_id || await cariStokId(nama);
 
-  let isiPerPack = 0;
+  let isiKonversi = 0;
 
   if (stokId && ['pack', 'pak', 'kg'].includes(satuanBeli)) {
     const { data: stok, error: stokError } = await supabase
       .from('stok_bahan')
-      .select('isi_per_pack')
+      .select('isi_per_pack, isi_per_kg')
       .eq('id', stokId)
       .single();
 
     if (stokError) throw stokError;
 
-    isiPerPack = Number(stok?.isi_per_pack || 0);
+    isiKonversi = satuanBeli === 'kg'
+      ? Number(stok?.isi_per_kg || stok?.isi_per_pack || 0)
+      : Number(stok?.isi_per_pack || 0);
 
-    if (isiPerPack <= 0) {
+    if (isiKonversi <= 0) {
       throw new Error(
-        `Isi per Pack / Kg untuk ${nama} harus diatur terlebih dahulu.`
+        `Konversi ${satuanBeli} ke pcs untuk ${nama} belum diatur.`
       );
     }
   }
@@ -450,7 +452,7 @@ export async function createExpense(values, userId) {
     : satuanBeli;
 
   const jumlahStok = ['pack', 'pak', 'kg'].includes(satuanBeli)
-    ? jumlah * isiPerPack
+    ? jumlah * isiKonversi
     : jumlah;
 
   const payload = {

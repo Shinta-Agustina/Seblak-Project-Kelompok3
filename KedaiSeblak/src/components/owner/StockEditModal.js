@@ -122,6 +122,7 @@ export default function StockEditModal({
   stockMovements = [],
   onClose,
   onSavePengaturan,
+  harga,
 }) {
   const { width } = useWindowDimensions();
   const compact = width < 480;
@@ -136,6 +137,17 @@ export default function StockEditModal({
   const satuanStok = String(item?.satuan || 'pcs')
     .trim()
     .toLowerCase();
+
+  const kategoriStok = String(item?.kategori || '')
+    .trim()
+    .toLowerCase();
+
+  const isBumbu =
+    String(item?.jenisStok || '').toLowerCase() === 'bumbu' ||
+    ['bumbu', 'bumbu & kuah', 'bahan dasar'].includes(kategoriStok) ||
+    String(item?.id || '').startsWith('STK-BAHAN-');
+
+  const isTopping = !isBumbu;
 
   const safeExpenses = Array.isArray(expenses) ? expenses : [];
   const safeStockMovements = Array.isArray(stockMovements)
@@ -264,7 +276,10 @@ export default function StockEditModal({
     const alokasi = stokKasirAngka;
     const minimumValue = toNumber(minimumStok);
 
-    if (!Number.isFinite(harga) || harga <= 0) {
+    if (
+      isTopping &&
+      (!Number.isFinite(harga) || harga <= 0)
+    ) {
       setError('Harga jual harus lebih dari 0.');
       return;
     }
@@ -275,6 +290,7 @@ export default function StockEditModal({
     }
 
     if (
+      !Number.isFinite(minimumValue) ||
       !Number.isInteger(minimumValue) ||
       minimumValue < 0
     ) {
@@ -283,9 +299,12 @@ export default function StockEditModal({
     }
 
     if (
-      !Number.isInteger(alokasi) ||
-      alokasi < 0 ||
-      alokasi > stokTotal
+      isTopping &&
+      (
+        !Number.isInteger(alokasi) ||
+        alokasi < 0 ||
+        alokasi > stokTotal
+      )
     ) {
       setError(
         'Alokasi Kasir tidak boleh melebihi stok total yang tersedia.'
@@ -305,10 +324,15 @@ export default function StockEditModal({
     try {
       await onSavePengaturan(item, {
         satuan: satuanStok,
-        hargaJual: harga,
         isiPerPack: isi,
-        stokKasir: alokasi,
         minimum: minimumValue,
+
+        ...(isTopping
+          ? {
+            hargaJual: harga,
+            stokKasir: alokasi,
+          }
+          : {}),
       });
 
       if (typeof onClose === 'function') {
@@ -402,37 +426,41 @@ export default function StockEditModal({
 
             <View style={styles.divider} />
 
-            {/* HARGA JUAL */}
-            <View style={styles.fieldHeader}>
-              <Ionicons
-                name="pricetag-outline"
-                size={22}
-                color={COLORS.primary}
-              />
-              <Text style={styles.fieldLabel}>Harga Jual per pcs</Text>
-            </View>
+            {isTopping && (
+              <>
+                {/* HARGA JUAL */}
+                <View style={styles.fieldHeader}>
+                  <Ionicons
+                    name="pricetag-outline"
+                    size={22}
+                    color={COLORS.primary}
+                  />
+                  <Text style={styles.fieldLabel}>Harga Jual per pcs</Text>
+                </View>
 
-            <View style={styles.inputRow}>
-              <View style={styles.inputWrap}>
-                <Text style={styles.prefix}>Rp</Text>
+                <View style={styles.inputRow}>
+                  <View style={styles.inputWrap}>
+                    <Text style={styles.prefix}>Rp</Text>
 
-                <TextInput
-                  style={styles.input}
-                  value={hargaTampil}
-                  onChangeText={(text) =>
-                    setHargaDigits(text.replace(/\D/g, ''))
-                  }
-                  keyboardType="numeric"
-                  placeholder="0"
-                  placeholderTextColor="#B9ACA8"
-                  editable={!saving}
-                />
-              </View>
+                    <TextInput
+                      style={styles.input}
+                      value={hargaTampil}
+                      onChangeText={(text) =>
+                        setHargaDigits(text.replace(/\D/g, ''))
+                      }
+                      keyboardType="numeric"
+                      placeholder="0"
+                      placeholderTextColor="#B9ACA8"
+                      editable={!saving}
+                    />
+                  </View>
 
-              <View style={styles.addon}>
-                <Text style={styles.addonText}>/ pcs</Text>
-              </View>
-            </View>
+                  <View style={styles.addon}>
+                    <Text style={styles.addonText}>/ pcs</Text>
+                  </View>
+                </View>
+              </>
+            )}
 
             {/* STOK MINIMUM */}
             <View style={[styles.fieldHeader, { marginTop: 18 }]}>
@@ -502,57 +530,61 @@ export default function StockEditModal({
               Masukkan jumlah pcs atau biji dalam satu pack atau satu kg.
             </Text>
 
-            {/* ALOKASI STOK KASIR */}
-            <View style={[styles.fieldHeader, { marginTop: 18 }]}>
-              <Ionicons
-                name="storefront-outline"
-                size={22}
-                color={COLORS.primary}
-              />
-              <Text style={styles.fieldLabel}>
-                Stok yang Dialokasikan ke Kasir
-              </Text>
-            </View>
+            {/* ALOKASI STOK KASIR DAN RINGKASAN - KHUSUS TOPPING */}
+            {isTopping && (
+              <>
+                <View style={[styles.fieldHeader, { marginTop: 18 }]}>
+                  <Ionicons
+                    name="storefront-outline"
+                    size={22}
+                    color={COLORS.primary}
+                  />
+                  <Text style={styles.fieldLabel}>
+                    Stok yang Dialokasikan ke Kasir
+                  </Text>
+                </View>
 
-            <View style={styles.inputRow}>
-              <View style={styles.inputWrap}>
-                <TextInput
-                  style={styles.input}
-                  value={stokKasir}
-                  onChangeText={(text) =>
-                    setStokKasir(text.replace(/[^0-9]/g, ''))
-                  }
-                  keyboardType="numeric"
-                  placeholder="0"
-                  placeholderTextColor="#B9ACA8"
-                  editable={!saving}
-                />
-              </View>
+                <View style={styles.inputRow}>
+                  <View style={styles.inputWrap}>
+                    <TextInput
+                      style={styles.input}
+                      value={stokKasir}
+                      onChangeText={(text) =>
+                        setStokKasir(text.replace(/[^0-9]/g, ''))
+                      }
+                      keyboardType="numeric"
+                      placeholder="0"
+                      placeholderTextColor="#B9ACA8"
+                      editable={!saving}
+                    />
+                  </View>
 
-              <View style={styles.addon}>
-                <Text style={styles.addonText}>pcs</Text>
-              </View>
-            </View>
+                  <View style={styles.addon}>
+                    <Text style={styles.addonText}>pcs</Text>
+                  </View>
+                </View>
 
-            {/* RINGKASAN STOK */}
-            <View style={styles.tip}>
-              <Ionicons
-                name="information-circle-outline"
-                size={22}
-                color={COLORS.amber}
-              />
+                {/* RINGKASAN STOK */}
+                <View style={styles.tip}>
+                  <Ionicons
+                    name="information-circle-outline"
+                    size={22}
+                    color={COLORS.amber}
+                  />
 
-              <Text style={styles.tipText}>
-                Stok total:{' '}
-                <Text style={styles.tipStrong}>
-                  {formatJumlah(stokTotal)} {satuanStok}
-                </Text>
-                {'\n'}
-                Stok kasir: {formatJumlah(stokKasirAngka)} pcs
-                {'\n'}
-                Stok cadangan: {formatJumlah(stokCadangan)} pcs
-              </Text>
-            </View>
+                  <Text style={styles.tipText}>
+                    Stok total:{' '}
+                    <Text style={styles.tipStrong}>
+                      {formatJumlah(stokTotal)} {satuanStok}
+                    </Text>
+                    {'\n'}
+                    Stok kasir: {formatJumlah(stokKasirAngka)} pcs
+                    {'\n'}
+                    Stok cadangan: {formatJumlah(stokCadangan)} pcs
+                  </Text>
+                </View>
+              </>
+            )}
 
             {error ? (
               <Text style={styles.error}>{error}</Text>
@@ -593,6 +625,7 @@ export default function StockEditModal({
                 </Text>
               </TouchableOpacity>
             </View>
+
           </ScrollView>
         </View>
       </View>
