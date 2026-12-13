@@ -469,6 +469,7 @@ export default function TabStok({
   // BARIS DAFTAR STOK MOBILE
   // =========================================
 
+
   const renderStockRowMobile = (item) => (
     <TouchableOpacity
       key={item.id}
@@ -486,16 +487,20 @@ export default function TabStok({
 
       <View style={styles.mobileStockInfo}>
         <Text style={styles.mobileStockInfoText}>
-          Stok:{' '}
+          Stok tersedia: {' '}
           <Text style={styles.mobileStockInfoStrong}>
-            formatJumlah(item.totalStok ?? item.sisa ?? item.stok ?? 0)
-            {item.satuan || ''}
+            {formatJumlah(
+              item.totalStok ?? item.sisa ?? item.stok ?? 0
+            )}{' '}{item.satuan || ''}
           </Text>
         </Text>
 
         <Text style={styles.mobileStockMinimum}>
-          Min: {formatJumlah(item.minimum ?? item.stok_minimum ?? 0)}{' '}
-          {item.satuan || ''}
+          Stok minimum: {' '}
+          <Text style={styles.mobileStockInfoStrong}>
+            {formatJumlah(item.minimum ?? item.stok_minimum ?? 0)}{' '}
+            {item.satuan || ''}
+          </Text>
         </Text>
       </View>
     </TouchableOpacity>
@@ -1840,15 +1845,19 @@ const styles = StyleSheet.create({
     color: WARNA.merahTua,
   },
 
+
   mobileStockInfo: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 8,
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    marginTop: 10,
+    gap: 5,
+    width: '100%',
   },
 
   mobileStockInfoText: {
-    fontSize: 12,
+    fontSize: 13,
     color: '#6F5C53',
+    flexShrink: 1,
   },
 
   mobileStockInfoStrong: {
@@ -1857,8 +1866,9 @@ const styles = StyleSheet.create({
   },
 
   mobileStockMinimum: {
-    fontSize: 12,
+    fontSize: 13,
     color: '#8D7B70',
+    flexShrink: 1,
   },
 
   // PAGINATION
