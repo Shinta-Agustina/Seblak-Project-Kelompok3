@@ -1,3 +1,4 @@
+
 import { Alert } from '../../utils/dialog';
 import React, { useEffect, useState, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
@@ -5,12 +6,13 @@ import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   StyleSheet,
-  TouchableOpacity,
   useWindowDimensions,
 } from 'react-native';
 
 import Sidebar from '../../components/Sidebar';
 import TopHeader from '../../components/TopHeader';
+import BottomNavigation from '../../components/BottomNavigation';
+import ProfileScreen from '../ProfileScreen';
 
 import TabDashboard from '../../components/owner/tabs/TabDashboard';
 import TabPenjualan from '../../components/owner/tabs/TabPenjualan';
@@ -63,7 +65,6 @@ const parseQuantity = (value) => {
 };
 
 // Mengubah nominal Rupiah menjadi angka.
-// Contoh: "90.000" menjadi 90000.
 const parseRupiah = (value) => {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : 0;
@@ -76,7 +77,12 @@ const parseRupiah = (value) => {
 };
 
 // Konversi satuan pembelian ke satuan inventaris stok.
-const convertStockUnit = (jumlah, satuanBeli, satuanStok, isiPerPack = null) => {
+const convertStockUnit = (
+  jumlah,
+  satuanBeli,
+  satuanStok,
+  isiPerPack = null
+) => {
   const qty = parseQuantity(jumlah);
   const beli = String(satuanBeli || '').trim().toLowerCase();
   const stok = String(satuanStok || '').trim().toLowerCase();
@@ -142,10 +148,7 @@ export default function DashboardOwnerScreen({ navigation }) {
       getExpenses(),
     ]);
 
-    // -----------------------------------------
     // DATA PENGELUARAN
-    // -----------------------------------------
-
     let expenseRows = [];
 
     if (expensesResult.status === 'fulfilled') {
@@ -190,12 +193,6 @@ export default function DashboardOwnerScreen({ navigation }) {
               r.stok_bahan?.satuan ||
               'pcs',
 
-            satuanBeli:
-              r.satuanBeli ||
-              r.satuan ||
-              r.bahan_satuan ||
-              'pcs',
-
             supplier: r.supplier || '-',
 
             fotoItem: r.fotoItem || r.foto_item || null,
@@ -214,10 +211,7 @@ export default function DashboardOwnerScreen({ navigation }) {
       );
     }
 
-    // -----------------------------------------
     // RIWAYAT MUTASI STOK
-    // -----------------------------------------
-
     if (movementsResult.status === 'fulfilled') {
       setStockMovements(
         Array.isArray(movementsResult.value)
@@ -231,10 +225,7 @@ export default function DashboardOwnerScreen({ navigation }) {
       );
     }
 
-    // -----------------------------------------
     // DATA STOK BAHAN BAKU
-    // -----------------------------------------
-
     if (stocksResult.status === 'fulfilled') {
       const stocks = Array.isArray(stocksResult.value)
         ? stocksResult.value
@@ -242,7 +233,7 @@ export default function DashboardOwnerScreen({ navigation }) {
 
       const movements =
         movementsResult.status === 'fulfilled' &&
-          Array.isArray(movementsResult.value)
+        Array.isArray(movementsResult.value)
           ? movementsResult.value
           : [];
 
@@ -286,19 +277,12 @@ export default function DashboardOwnerScreen({ navigation }) {
             kategori: r.kategori,
             sisa: Number(r.stok || 0),
             stokAwal: Number(r.stok || 0),
-            totalStok:
-              Number(r.stok || 0) + Number(r.stokKasir || 0),
             minimum: Number(r.stok_minimum || 0),
             satuan: r.satuan,
             terpakaiHariIni: 0,
             estimasiHabisHari: 0,
             hargaBeli: Number(r.harga_satuan || 0),
             hargaJual: Number(r.harga_jual || 0),
-            isiPerPack:
-              r.isiPerPack ?? r.isi_per_pack ?? null,
-
-            stokKasir:
-              Number(r.stokKasir ?? 0),
 
             jumlahPerPorsi:
               r.jumlah_per_porsi != null
@@ -385,12 +369,12 @@ export default function DashboardOwnerScreen({ navigation }) {
         (item) => String(item.id) === String(updatedItem.id)
       );
 
-        await updateStock(updatedItem.id, {
-          nama_bahan: updatedItem.nama,
-          kategori: updatedItem.kategori,
-          satuan: updatedItem.satuan,
-          stok_minimum: Number(updatedItem.minimum || 0),
-          harga_satuan: Number(updatedItem.hargaBeli || 0),
+      await updateStock(updatedItem.id, {
+        nama_bahan: updatedItem.nama,
+        kategori: updatedItem.kategori,
+        satuan: updatedItem.satuan,
+        stok_minimum: Number(updatedItem.minimum || 0),
+        harga_satuan: Number(updatedItem.hargaBeli || 0),
 
         harga_jual: Number(
           updatedItem.hargaJual ??
@@ -399,17 +383,25 @@ export default function DashboardOwnerScreen({ navigation }) {
           0
         ),
 
-        isi_per_pack:
-          updatedItem.isiPerPack ??
-          current?.isiPerPack ??
-          current?.isi_per_pack ??
+        jumlah_per_porsi:
+          updatedItem.jumlahPerPorsi ??
+          updatedItem.jumlah_per_porsi ??
+          current?.jumlahPerPorsi ??
           null,
-
-        stokKasir:
-          updatedItem.stokKasir ??
-          current?.stokKasir ??
-          0,
       });
+
+      if (
+        current &&
+        Number(current.sisa) !== Number(updatedItem.sisa)
+      ) {
+        await recordStockMutation({
+          stok_id: updatedItem.id,
+          tipe: 'penyesuaian',
+          jumlah: Number(updatedItem.sisa),
+          keterangan: 'Penyesuaian stok (stock opname)',
+          dibuat_oleh: user?.id,
+        });
+      }
 
       await refreshOwnerData();
     } catch (error) {
@@ -431,10 +423,6 @@ export default function DashboardOwnerScreen({ navigation }) {
   // TAMBAH PENGELUARAN
   // ==========================================
 
-
-
-
-
   const handleAddExpense = async (newExpense) => {
     try {
       const qty = parseQuantity(newExpense.jumlah);
@@ -446,7 +434,7 @@ export default function DashboardOwnerScreen({ navigation }) {
         newExpense.keterangan || newExpense.nama || ''
       ).trim();
 
-      const satuanBeli = String(newExpense.satuan || 'pcs')
+      const satuanBeli = String(newExpense.satuan || '')
         .trim()
         .toLowerCase();
 
@@ -467,31 +455,36 @@ export default function DashboardOwnerScreen({ navigation }) {
           normalizeName(item.nama) === normalizeName(namaBahan)
       );
 
-      // Tentukan jumlah stok dalam satuan dasar.
-      let jumlahStok = qty;
-
-      if (targetItem) {
-        const isiPerPack =
-          targetItem.isiPerPack ?? targetItem.isi_per_pack;
-
-        jumlahStok = convertStockUnit(
-          qty,
-          satuanBeli,
-          targetItem.satuan,
-          isiPerPack
+      if (!targetItem) {
+        throw new Error(
+          `Bahan "${namaBahan}" tidak ditemukan di daftar stok.`
         );
-
-        if (jumlahStok === null || jumlahStok <= 0) {
-          throw new Error(
-            `Satuan pembelian (${satuanBeli}) tidak dapat dikonversi ke ${targetItem.satuan}. Periksa Isi per Pack / Kg di Detail Stok Bahan.`
-          );
-        }
       }
 
-      // Simpan pembelian. Trigger database menangani mutasi stok.
+      const qtyKonversi = convertStockUnit(
+        qty,
+        satuanBeli,
+        targetItem.satuan,
+        targetItem.isiPerPack
+      );
+
+      if (qtyKonversi === null || qtyKonversi <= 0) {
+        if (
+          ['pack', 'pak'].includes(satuanBeli) &&
+          targetItem.satuan === 'pcs'
+        ) {
+          throw new Error(
+            `Isi per pack untuk ${targetItem.nama} belum diatur di Detail Stok Bahan.`
+          );
+        }
+
+        throw new Error(
+          `Satuan ${satuanBeli} tidak dapat dikonversi ke ${targetItem.satuan}.`
+        );
+      }
+
       const expense = await createExpense(
         {
-          stok_id: targetItem?.id || null,
           tanggal:
             tanggalIndoKeISO(newExpense.tanggalStr) || undefined,
           waktu: newExpense.waktu,
@@ -501,10 +494,8 @@ export default function DashboardOwnerScreen({ navigation }) {
           nama: namaBahan,
           kategori: newExpense.kategori,
           jumlah: qty,
-          jumlah_stok: jumlahStok,
           total,
           harga_satuan: total / qty,
-          satuan: satuanBeli,
           catatan: [
             `Satuan: ${satuanBeli}`,
             `Supplier: ${newExpense.supplier || '-'}`,
@@ -513,20 +504,27 @@ export default function DashboardOwnerScreen({ navigation }) {
         user?.id
       );
 
-      if (!expense?.id) {
-        throw new Error(
-          'ID pembelian tidak ditemukan setelah penyimpanan.'
-        );
-      }
+      const stokId = expense.stok_id || targetItem.id;
 
-      // Mutasi stok ditangani oleh trigger database.
+      await recordStockMutation({
+        stok_id: stokId,
+        tipe: 'masuk',
+        jumlah: qtyKonversi,
+        keterangan: `Pembelian ${qty} ${satuanBeli} ${namaBahan}`,
+        dibuat_oleh: user?.id,
+        pengeluaran_id: expense.id,
+      });
+
+      await updateStock(stokId, {
+        harga_satuan: total / qtyKonversi,
+      });
+
       await refreshOwnerData();
     } catch (error) {
       console.error('Gagal menambahkan pembelian:', error);
       throw error;
     }
   };
-
 
   // ==========================================
   // EDIT PENGELUARAN
@@ -538,7 +536,7 @@ export default function DashboardOwnerScreen({ navigation }) {
 
       const totalValue =
         updatedExpense.total !== undefined &&
-          updatedExpense.total !== null
+        updatedExpense.total !== null
           ? updatedExpense.total
           : updatedExpense.nominal;
 
@@ -591,9 +589,6 @@ export default function DashboardOwnerScreen({ navigation }) {
 
         jumlah: qty,
         harga_satuan: hargaSatuan,
-
-        // Total tidak dikirim langsung ke kolom database.
-        // Service akan menghitung harga_satuan dari total.
         total,
       });
 
@@ -705,6 +700,7 @@ export default function DashboardOwnerScreen({ navigation }) {
           'Satuan Tidak Sesuai',
           `Satuan pembelian (${satuanBeli}) tidak dapat dikonversi ke ${targetItem.satuan}. Periksa Isi per pack di Detail Stok Bahan.`
         );
+
         return false;
       }
 
@@ -713,8 +709,7 @@ export default function DashboardOwnerScreen({ navigation }) {
         tipe: 'masuk',
         jumlah: Number(qtyKonversi),
 
-        keterangan: `Restok dari ${expense.supplier || 'Pembelian'}${catatan ? ` (${catatan})` : ''
-          }`,
+        keterangan: `Restok dari ${expense.supplier || 'Pembelian'}${catatan ? ` (${catatan})` : ''}`,
 
         dibuat_oleh: user?.id,
         pengeluaran_id: expense.id,
@@ -724,7 +719,7 @@ export default function DashboardOwnerScreen({ navigation }) {
 
       Alert.alert(
         'Penerimaan Berhasil',
-        `${formatJumlah(qtyKonversi)} ${targetItem.satuan} berhasil ditambahkan ke stok.`
+        `${Number(qtyKonversi).toLocaleString('id-ID')} ${targetItem.satuan} berhasil ditambahkan ke stok.`
       );
 
       return true;
@@ -781,6 +776,8 @@ export default function DashboardOwnerScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
+
+      {/* SIDEBAR KHUSUS DESKTOP */}
       {!isMobile && sidebarOpen && (
         <Sidebar
           role="owner"
@@ -790,86 +787,93 @@ export default function DashboardOwnerScreen({ navigation }) {
         />
       )}
 
-      {isMobile && sidebarOpen && (
-        <View style={styles.mobileBackdrop}>
-          <TouchableOpacity
-            style={styles.backdropTouch}
-            onPress={() => setSidebarOpen(false)}
-            activeOpacity={1}
-            accessibilityLabel="Tutup menu navigasi"
-          />
-
-          <Sidebar
-            role="owner"
-            activeTab={activeTab}
-            setActiveTab={handleChangeTab}
-            isMobile={true}
-            onClose={() => setSidebarOpen(false)}
-          />
-        </View>
-      )}
-
+      {/* KONTEN UTAMA */}
       <View style={styles.mainWrapper}>
         <TopHeader
           onToggleSidebar={() =>
             setSidebarOpen((prev) => !prev)
           }
           isSidebarOpen={sidebarOpen}
-          title={getHeaderTitle()}
+          title={
+            activeTab === 'profile'
+              ? 'Profil Saya'
+              : getHeaderTitle()
+          }
           role="Owner"
         />
 
-        {activeTab === 'pengeluaran' ? (
-          <View style={styles.embeddedTabContainer}>
-            <PengeluaranScreen
-              isEmbedded={true}
-              expenses={expenses}
-              stockItems={stockItems}
-              onAddExpense={handleAddExpense}
-              onUpdateExpense={handleUpdateExpense}
-              onDeleteExpense={handleDeleteExpense}
-            />
-          </View>
-        ) : activeTab === 'kelola_kasir' ? (
-          <View style={styles.embeddedTabContainer}>
-            <KelolaKasirScreen isEmbedded={true} />
-          </View>
-        ) : activeTab === 'laporan_keuangan' ? (
-          <View style={styles.embeddedTabContainer}>
-            <LaporanKeuanganScreen isEmbedded={true} />
-          </View>
-        ) : activeTab === 'prediksi' ? (
-          <View style={styles.embeddedTabContainer}>
-            <PrediksiScreen isEmbedded={true} />
-          </View>
-        ) : (
-          <View style={styles.tabContent}>
-            {activeTab === 'dashboard' && (
-              <TabDashboard
-                setActiveTab={handleChangeTab}
-                stockItems={stockItems}
-                expenses={expenses}
-                transactions={kasirTransactions}
-                onNavigateToStockFilter={handleNavigateToStockFilter}
-              />
-            )}
+        <View style={styles.contentWrapper}>
+          {activeTab === 'profile' ? (
+            <ProfileScreen />
 
-            {activeTab === 'penjualan' && (
-              <TabPenjualan
-                transactions={kasirTransactions}
-              />
-            )}
-
-            {activeTab === 'stok' && (
-              <TabStok
-                stockItems={stockItems}
-                stockMovements={stockMovements}
+          ) : activeTab === 'pengeluaran' ? (
+            <View style={styles.embeddedTabContainer}>
+              <PengeluaranScreen
+                isEmbedded={true}
                 expenses={expenses}
-                onUpdateItem={handleUpdateItem}
-                initialFilterStatus={stockPresetFilter}
+                stockItems={stockItems}
+                onAddExpense={handleAddExpense}
+                onUpdateExpense={handleUpdateExpense}
+                onDeleteExpense={handleDeleteExpense}
               />
-            )}
-          </View>
+            </View>
+
+          ) : activeTab === 'kelola_kasir' ? (
+            <View style={styles.embeddedTabContainer}>
+              <KelolaKasirScreen isEmbedded={true} />
+            </View>
+
+          ) : activeTab === 'laporan_keuangan' ? (
+            <View style={styles.embeddedTabContainer}>
+              <LaporanKeuanganScreen isEmbedded={true} />
+            </View>
+
+          ) : activeTab === 'prediksi' ? (
+            <View style={styles.embeddedTabContainer}>
+              <PrediksiScreen isEmbedded={true} />
+            </View>
+
+          ) : (
+            <View style={styles.tabContent}>
+
+              {activeTab === 'dashboard' && (
+                <TabDashboard
+                  setActiveTab={handleChangeTab}
+                  stockItems={stockItems}
+                  expenses={expenses}
+                  transactions={kasirTransactions}
+                  onNavigateToStockFilter={handleNavigateToStockFilter}
+                />
+              )}
+
+              {activeTab === 'penjualan' && (
+                <TabPenjualan
+                  transactions={kasirTransactions}
+                />
+              )}
+
+              {activeTab === 'stok' && (
+                <TabStok
+                  stockItems={stockItems}
+                  stockMovements={stockMovements}
+                  expenses={expenses}
+                  onUpdateItem={handleUpdateItem}
+                  onTerimaStok={handleTerimaStok}
+                  initialFilterStatus={stockPresetFilter}
+                />
+              )}
+
+            </View>
+          )}
+        </View>
+
+        {/* NAVIGASI BAWAH KHUSUS HP */}
+        {isMobile && (
+          <BottomNavigation
+            role="owner"
+            activeTab={activeTab}
+            onChangeTab={handleChangeTab}
+          />
         )}
       </View>
     </View>
@@ -887,22 +891,16 @@ const styles = StyleSheet.create({
     backgroundColor: WARNA.latar,
   },
 
-  mobileBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 999,
-    elevation: 20,
-    flexDirection: 'row',
-  },
-
-  backdropTouch: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(44, 24, 16, 0.45)',
-  },
-
   mainWrapper: {
     flex: 1,
     minWidth: 0,
     height: '100%',
+  },
+
+  contentWrapper: {
+    flex: 1,
+    minWidth: 0,
+    width: '100%',
   },
 
   tabContent: {
@@ -918,6 +916,3 @@ const styles = StyleSheet.create({
     height: '100%',
   },
 });
-
-
-

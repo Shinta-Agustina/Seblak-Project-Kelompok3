@@ -1,3 +1,4 @@
+
 import { Alert } from '../../utils/dialog';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
@@ -30,6 +31,8 @@ import {
 import formatCurrency from '../../utils/formatCurrency';
 import Sidebar from '../../components/Sidebar';
 import TopHeader from '../../components/TopHeader';
+import BottomNavigation from '../../components/BottomNavigation';
+import ProfileScreen from '../ProfileScreen';
 import ToppingCard from '../../components/ToppingCard';
 import PaymentModal from '../../components/PaymentModal';
 import ReceiptModal from '../../components/ReceiptModal';
@@ -85,6 +88,41 @@ export default function DashboardKasirScreen({ navigation }) {
   const safeCart = Array.isArray(cart) ? cart : [];
 
   // ==========================================
+  // JUDUL HALAMAN
+  // ==========================================
+
+  const getHeaderTitle = () => {
+    switch (activeTab) {
+      case 'Kasir':
+        return 'Kasir';
+      case 'Pesanan Aktif':
+        return 'Pesanan Aktif';
+      case 'Riwayat Transaksi':
+        return 'Riwayat Transaksi';
+      case 'Laporan':
+        return 'Laporan Penjualan';
+      case 'profile':
+        return 'Profil Saya';
+      default:
+        return 'Kasir';
+    }
+  };
+
+  // ==========================================
+  // NAVIGASI
+  // ==========================================
+
+  const handleChangeTab = (tab) => {
+    setActiveTab(tab);
+    setSidebarOpen(false);
+    setMobileCartOpen(false);
+  };
+
+  useEffect(() => {
+    setSidebarOpen(!isMobile);
+  }, [isMobile]);
+
+  // ==========================================
   // MEMBUKA STRUK DARI PESANAN AKTIF / RIWAYAT
   // ==========================================
 
@@ -108,9 +146,6 @@ export default function DashboardKasirScreen({ navigation }) {
   useEffect(() => {
     if (paymentVisible || !pendingReceipt) return;
 
-    // Tampilkan struk segera setelah modal pembayaran tertutup.
-    // Pesanan sudah lebih dulu disimpan dan dimasukkan ke Context
-    // oleh checkoutOrder sebelum callback ini dipanggil.
     setLastTransaction(pendingReceipt);
     setReceiptVisible(true);
     setPendingReceipt(null);
@@ -118,24 +153,16 @@ export default function DashboardKasirScreen({ navigation }) {
   }, [paymentVisible, pendingReceipt]);
 
   // ==========================================
-  // SIDEBAR
-  // ==========================================
-
-  useEffect(() => {
-    setSidebarOpen(!isMobile);
-  }, [isMobile]);
-
-  // ==========================================
-  // KATEGORI TOPPING DARI DATABASE
+  // KATEGORI TOPPING
   // ==========================================
 
   const toppingCategories = [
     'Semua',
-    ...new Set(
-      supabaseToppings
-        .map((item) => item.kategori)
-        .filter(Boolean)
-    ),
+    'Seafood',
+    'Sayuran',
+    'Mie',
+    'Kerupuk',
+    'Olahan Protein',
   ];
 
   // ==========================================
@@ -189,17 +216,10 @@ export default function DashboardKasirScreen({ navigation }) {
   // ==========================================
 
   useEffect(() => {
-    if (
-      activeCategory !== 'Semua' &&
-      !toppingCategories.includes(activeCategory)
-    ) {
+    if (!toppingCategories.includes(activeCategory)) {
       setActiveCategory('Semua');
     }
-  }, [
-    activeCategory,
-    setActiveCategory,
-    supabaseToppings,
-  ]);
+  }, [activeCategory, setActiveCategory]);
 
   // ==========================================
   // FILTER TOPPING
@@ -747,49 +767,52 @@ export default function DashboardKasirScreen({ navigation }) {
         },
       ]}
     >
+      {/* SIDEBAR DESKTOP */}
       {!isMobile && sidebarOpen && (
-        <Sidebar isMobile={false} />
-      )}
-
-      {isMobile && sidebarOpen && (
-        <View style={styles.mobileBackdrop}>
-          <TouchableOpacity
-            style={styles.backdropTouch}
-            onPress={() => setSidebarOpen(false)}
-            activeOpacity={1}
-          />
-
-          <Sidebar
-            isMobile
-            onClose={() => setSidebarOpen(false)}
-          />
-        </View>
+        <Sidebar
+          role="kasir"
+          activeTab={activeTab}
+          setActiveTab={handleChangeTab}
+          isMobile={false}
+        />
       )}
 
       <View style={styles.mainWrapper}>
+        {/* HEADER */}
         <TopHeader
           onToggleSidebar={() => {
             setSidebarOpen((previous) => !previous);
           }}
           isSidebarOpen={sidebarOpen}
+          title={getHeaderTitle()}
+          role="Kasir"
         />
 
+        {/* PROFIL */}
+        {activeTab === 'profile' && (
+          <ProfileScreen />
+        )}
+
+        {/* PESANAN AKTIF */}
         {activeTab === 'Pesanan Aktif' && (
           <PesananAktifScreen
             onOpenDetail={handleOpenReceiptFromHistory}
           />
         )}
 
+        {/* RIWAYAT TRANSAKSI */}
         {activeTab === 'Riwayat Transaksi' && (
           <RiwayatTransaksiScreen
             onOpenReceipt={handleOpenReceiptFromHistory}
           />
         )}
 
+        {/* LAPORAN */}
         {activeTab === 'Laporan' && (
           <LaporanScreen />
         )}
 
+        {/* HALAMAN KASIR */}
         {activeTab === 'Kasir' && (
           <View style={styles.posContainer}>
             <View
@@ -806,117 +829,12 @@ export default function DashboardKasirScreen({ navigation }) {
                   styles.catalogScrollContent,
                   isMobile && {
                     paddingHorizontal: 14,
-                    paddingBottom: 120,
+                    paddingBottom: 24,
                   },
                 ]}
                 showsVerticalScrollIndicator={false}
               >
-                <View style={styles.sectionHeaderRow}>
-                  <Text style={styles.sectionTitle}>
-                    Pilih Topping
-                  </Text>
-
-                  <Text style={styles.sectionSubHint}>
-                    Pilih topping sesuai pesanan pelanggan.
-                  </Text>
-                </View>
-
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.categoryScroll}
-                >
-                  {toppingCategories.map((category) => {
-                    const isActive = activeCategory === category;
-
-                    return (
-                      <TouchableOpacity
-                        key={category}
-                        style={[
-                          styles.catPill,
-                          isActive && styles.catPillActive,
-                        ]}
-                        onPress={() => setActiveCategory(category)}
-                        activeOpacity={0.7}
-                      >
-                        <Text
-                          style={[
-                            styles.catPillText,
-                            isActive &&
-                            styles.catPillTextActive,
-                          ]}
-                        >
-                          {category}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-
-                {menuLoading ? (
-                  <View style={styles.menuMessageBox}>
-                    <Text style={styles.menuMessageText}>
-                      Memuat menu dari database...
-                    </Text>
-                  </View>
-                ) : menuLoadError ? (
-                  <View style={styles.menuMessageBox}>
-                    <Text style={styles.menuErrorText}>
-                      {menuLoadError}
-                    </Text>
-
-                    <TouchableOpacity
-                      style={styles.menuRetryButton}
-                      onPress={() => {
-                        setMenuReloadKey((value) => value + 1);
-                      }}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={styles.menuRetryButtonText}>
-                        Muat Ulang
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : filteredToppings.length === 0 ? (
-                  <View style={styles.menuMessageBox}>
-                    <Text style={styles.menuMessageText}>
-                      {supabaseToppings.length === 0
-                        ? 'Belum ada menu aktif di database.'
-                        : 'Belum ada menu pada kategori ini.'}
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={styles.toppingsGrid}>
-                    {filteredToppings.map((item) => {
-                      const cartItem = safeCart.find(
-                        (cartEntry) =>
-                          cartEntry.id === item.id
-                      );
-
-                      return (
-                        <View
-                          key={item.id}
-                          style={[
-                            styles.toppingCardWrapper,
-                            isMobile && { width: '48.5%' },
-                          ]}
-                        >
-                          <ToppingCard
-                            item={item}
-                            quantity={
-                              cartItem ? cartItem.qty : 0
-                            }
-                            onAdd={() => addToCart(item)}
-                            onRemove={() =>
-                              updateCartQty(item.id, -1)
-                            }
-                          />
-                        </View>
-                      );
-                    })}
-                  </View>
-                )}
-
+                {/* LEVEL KEPEDASAN */}
                 <View style={styles.customSectionBox}>
                   <Text style={styles.customSectionTitle}>
                     Level Kepedasan
@@ -990,6 +908,7 @@ export default function DashboardKasirScreen({ navigation }) {
                   </ScrollView>
                 </View>
 
+                {/* PILIHAN KUAH */}
                 <View style={styles.customSectionBox}>
                   <Text style={styles.customSectionTitle}>
                     Pilihan Kuah
@@ -1024,8 +943,115 @@ export default function DashboardKasirScreen({ navigation }) {
                     })}
                   </View>
                 </View>
+
+                {/* FILTER KATEGORI TOPPING */}
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.categoryScroll}
+                >
+                  {toppingCategories.map((category) => {
+                    const isActive = activeCategory === category;
+
+                    return (
+                      <TouchableOpacity
+                        key={category}
+                        style={[
+                          styles.catPill,
+                          isActive && styles.catPillActive,
+                        ]}
+                        onPress={() => setActiveCategory(category)}
+                        activeOpacity={0.7}
+                      >
+                        <Text
+                          style={[
+                            styles.catPillText,
+                            isActive &&
+                            styles.catPillTextActive,
+                          ]}
+                        >
+                          {category}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+
+                {/* JUDUL TOPPING */}
+                <View style={styles.sectionHeaderRow}>
+                  <Text style={styles.sectionTitle}>
+                    Pilih Topping
+                  </Text>
+
+                  <Text style={styles.sectionSubHint}>
+                    Pilih topping sesuai pesanan pelanggan.
+                  </Text>
+                </View>
+
+                {/* DATA TOPPING */}
+                {menuLoading ? (
+                  <View style={styles.menuMessageBox}>
+                    <Text style={styles.menuMessageText}>
+                      Memuat menu dari database...
+                    </Text>
+                  </View>
+                ) : menuLoadError ? (
+                  <View style={styles.menuMessageBox}>
+                    <Text style={styles.menuErrorText}>
+                      {menuLoadError}
+                    </Text>
+
+                    <TouchableOpacity
+                      style={styles.menuRetryButton}
+                      onPress={() => {
+                        setMenuReloadKey((value) => value + 1);
+                      }}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.menuRetryButtonText}>
+                        Muat Ulang
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : filteredToppings.length === 0 ? (
+                  <View style={styles.menuMessageBox}>
+                    <Text style={styles.menuMessageText}>
+                      {supabaseToppings.length === 0
+                        ? 'Belum ada menu aktif di database.'
+                        : 'Belum ada menu pada kategori ini.'}
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.toppingsGrid}>
+                    {filteredToppings.map((item) => {
+                      const cartItem = safeCart.find(
+                        (cartEntry) => cartEntry.id === item.id
+                      );
+
+                      return (
+                        <View
+                          key={item.id}
+                          style={[
+                            styles.toppingCardWrapper,
+                            isMobile && { width: '48.5%' },
+                          ]}
+                        >
+                          <ToppingCard
+                            item={item}
+                            quantity={cartItem ? cartItem.qty : 0}
+                            onAdd={() => addToCart(item)}
+                            onRemove={() =>
+                              updateCartQty(item.id, -1)
+                            }
+                          />
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
               </ScrollView>
 
+              {/* PANEL PESANAN DESKTOP */}
               {!isMobile && (
                 <View
                   style={[
@@ -1039,6 +1065,7 @@ export default function DashboardKasirScreen({ navigation }) {
               )}
             </View>
 
+            {/* RINGKASAN KERANJANG MOBILE */}
             {isMobile && (
               <View style={styles.mobileBottomBar}>
                 <View style={styles.mobileCartSummary}>
@@ -1082,6 +1109,7 @@ export default function DashboardKasirScreen({ navigation }) {
               </View>
             )}
 
+            {/* MODAL KERANJANG MOBILE */}
             {isMobile && (
               <Modal
                 visible={mobileCartOpen}
@@ -1110,13 +1138,11 @@ export default function DashboardKasirScreen({ navigation }) {
                           setMobileCartOpen(false)
                         }
                       >
-
                         <Ionicons
                           name="chevron-down"
                           size={24}
                           color="#6B625D"
                         />
-
                       </TouchableOpacity>
                     </View>
 
@@ -1127,8 +1153,18 @@ export default function DashboardKasirScreen({ navigation }) {
             )}
           </View>
         )}
+
+        {/* NAVIGASI BAWAH MOBILE */}
+        {isMobile && (
+          <BottomNavigation
+            role="kasir"
+            activeTab={activeTab}
+            onChangeTab={handleChangeTab}
+          />
+        )}
       </View>
 
+      {/* MODAL PEMBAYARAN */}
       <PaymentModal
         visible={paymentVisible}
         onClose={handleClosePayment}
@@ -1136,6 +1172,7 @@ export default function DashboardKasirScreen({ navigation }) {
         onSuccessPayment={handleCheckoutSuccess}
       />
 
+      {/* MODAL STRUK */}
       <ReceiptModal
         visible={receiptVisible}
         transactionData={lastTransaction}
@@ -1153,35 +1190,39 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8F5F2',
     position: 'relative',
   },
-  mobileBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 999,
-    flexDirection: 'row',
-  },
-  backdropTouch: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-  },
+
   mainWrapper: {
     flex: 1,
+    minWidth: 0,
+    minHeight: 0,
+    width: '100%',
     flexDirection: 'column',
   },
+
   posContainer: {
     flex: 1,
+    minHeight: 0,
   },
+
   posInner: {
     flex: 1,
+    minHeight: 0,
   },
+
   posRowLayout: {
     flexDirection: 'row',
   },
+
   catalogColumn: {
     flex: 1,
+    minWidth: 0,
   },
+
   catalogScrollContent: {
     padding: 16,
     paddingBottom: 50,
   },
+
   sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -1189,21 +1230,25 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     flexWrap: 'wrap',
   },
+
   sectionTitle: {
     fontSize: 16,
     fontWeight: '800',
     color: '#2C1810',
     letterSpacing: 0.2,
   },
+
   sectionSubHint: {
     fontSize: 11,
     color: '#8D7B70',
     fontWeight: '500',
   },
+
   categoryScroll: {
     gap: 8,
     paddingBottom: 12,
   },
+
   catPill: {
     paddingVertical: 7,
     paddingHorizontal: 16,
@@ -1212,28 +1257,34 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E8DCD4',
   },
+
   catPillActive: {
     backgroundColor: '#C62828',
     borderColor: '#C62828',
   },
+
   catPillText: {
     fontSize: 12,
     fontWeight: '700',
     color: '#7E6E67',
   },
+
   catPillTextActive: {
     color: '#FFFFFF',
   },
+
   toppingsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
     marginBottom: 16,
   },
+
   toppingCardWrapper: {
     width: '31.8%',
     marginBottom: 10,
   },
+
   menuMessageBox: {
     padding: 20,
     alignItems: 'center',
@@ -1244,28 +1295,33 @@ const styles = StyleSheet.create({
     borderColor: '#EFE7E2',
     marginBottom: 16,
   },
+
   menuMessageText: {
     fontSize: 12,
     color: '#8D7B70',
     textAlign: 'center',
   },
+
   menuErrorText: {
     fontSize: 12,
     color: '#C62828',
     textAlign: 'center',
     marginBottom: 10,
   },
+
   menuRetryButton: {
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 8,
     backgroundColor: '#C62828',
   },
+
   menuRetryButtonText: {
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
   },
+
   customSectionBox: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
@@ -1279,16 +1335,19 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     marginBottom: 14,
   },
+
   customSectionTitle: {
     fontSize: 13,
     fontWeight: '800',
     color: '#2C1810',
     marginBottom: 10,
   },
+
   levelsRow: {
     gap: 8,
     paddingVertical: 4,
   },
+
   levelCard: {
     width: 82,
     paddingVertical: 10,
@@ -1300,18 +1359,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+
   levelCardActive: {
     backgroundColor: '#FDECEC',
     borderColor: '#C62828',
   },
+
   levelNumber: {
     fontSize: 15,
     fontWeight: '900',
     color: '#3D2820',
   },
+
   levelNumberActive: {
     color: '#C62828',
   },
+
   chiliIconsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1319,24 +1382,29 @@ const styles = StyleSheet.create({
     marginVertical: 4,
     minHeight: 18,
   },
+
   chiliEmoji: {
     fontSize: 12,
   },
+
   levelLabel: {
     fontSize: 10,
     fontWeight: '600',
     color: '#8D7B70',
     textAlign: 'center',
   },
+
   levelLabelActive: {
     color: '#C62828',
     fontWeight: '700',
   },
+
   brothPillsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
+
   brothPill: {
     paddingVertical: 6,
     paddingHorizontal: 16,
@@ -1345,27 +1413,33 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#EFE7E2',
   },
+
   brothPillActive: {
     backgroundColor: '#C62828',
     borderColor: '#C62828',
   },
+
   brothPillText: {
     fontSize: 12,
     fontWeight: '700',
     color: '#6F5C53',
   },
+
   brothPillTextActive: {
     color: '#FFFFFF',
   },
+
   orderColumnContainer: {
     width: 360,
     backgroundColor: '#FFFFFF',
     borderLeftWidth: 1,
     borderLeftColor: '#EDE5DF',
   },
+
   orderColumnTablet: {
     width: 320,
   },
+
   orderPanel: {
     flex: 1,
     minHeight: 0,
@@ -1373,25 +1447,30 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     padding: 16,
   },
+
   orderHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 8,
   },
+
   orderHeaderInfo: {
     flex: 1,
   },
+
   orderTitle: {
     fontSize: 15,
     fontWeight: '800',
     color: '#2C1810',
   },
+
   orderSubtitle: {
     fontSize: 11,
     color: '#8D7B70',
     marginTop: 2,
   },
+
   resetBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1403,27 +1482,32 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#F8B4B4',
   },
+
   resetBtnText: {
     fontSize: 11,
     fontWeight: '700',
     color: '#C62828',
   },
+
   mejaSelectBox: {
     marginBottom: 8,
     paddingBottom: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#F5ECE6',
   },
+
   mejaSelectLabel: {
     fontSize: 11,
     fontWeight: '700',
     color: '#4A3028',
     marginBottom: 5,
   },
+
   orderTypeRow: {
     flexDirection: 'row',
     gap: 8,
   },
+
   orderTypePill: {
     flex: 1,
     paddingVertical: 7,
@@ -1434,18 +1518,22 @@ const styles = StyleSheet.create({
     borderColor: '#EFE7E2',
     alignItems: 'center',
   },
+
   orderTypePillActive: {
     backgroundColor: '#C62828',
     borderColor: '#C62828',
   },
+
   orderTypePillText: {
     fontSize: 12,
     fontWeight: '700',
     color: '#6F5C53',
   },
+
   orderTypePillTextActive: {
     color: '#FFFFFF',
   },
+
   tableHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1457,19 +1545,23 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     marginBottom: 4,
   },
+
   thText: {
     fontSize: 11,
     fontWeight: '700',
     color: '#8D7B70',
   },
+
   numberColumn: {
     width: 24,
     textAlign: 'center',
   },
+
   itemNameColumn: {
     flex: 1,
     paddingHorizontal: 6,
   },
+
   qtyControlRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1477,33 +1569,40 @@ const styles = StyleSheet.create({
     gap: 4,
     width: 75,
   },
+
   itemPriceColumn: {
     width: 85,
     alignItems: 'flex-end',
   },
+
   orderItemsScroll: {
     flex: 1,
     minHeight: 0,
   },
+
   emptyCartBox: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 30,
     gap: 6,
   },
+
   emptyCartIcon: {
     opacity: 0.8,
   },
+
   emptyCartTitle: {
     fontSize: 13,
     fontWeight: '700',
     color: '#3D2820',
   },
+
   emptyCartSub: {
     fontSize: 11,
     color: '#8D7B70',
     textAlign: 'center',
   },
+
   orderRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1512,19 +1611,23 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F5ECE6',
     paddingHorizontal: 4,
   },
+
   tdText: {
     fontSize: 12,
     color: '#3D2820',
   },
+
   itemNameText: {
     fontSize: 12,
     fontWeight: '700',
     color: '#2C1810',
   },
+
   itemWeightText: {
     fontSize: 10,
     color: '#8D7B70',
   },
+
   qtyBtn: {
     width: 22,
     height: 22,
@@ -1535,10 +1638,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#F8B4B4',
   },
+
   qtyBtnAdd: {
     backgroundColor: '#C62828',
     borderColor: '#C62828',
   },
+
   qtyNumberText: {
     fontSize: 12,
     fontWeight: '800',
@@ -1546,19 +1651,23 @@ const styles = StyleSheet.create({
     minWidth: 16,
     textAlign: 'center',
   },
+
   itemPriceText: {
     fontSize: 12,
     fontWeight: '800',
     color: '#2C1810',
   },
+
   removeItemButton: {
     marginTop: 2,
   },
+
   removeItemText: {
     fontSize: 10,
     fontWeight: '700',
     color: '#D32F2F',
   },
+
   specsContainer: {
     flexDirection: 'row',
     backgroundColor: '#FAF5F1',
@@ -1570,40 +1679,48 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+
   specItem: {
     flex: 1,
     alignItems: 'center',
   },
+
   specLabel: {
     fontSize: 10,
     fontWeight: '700',
     color: '#8D7B70',
     marginBottom: 3,
   },
+
   specValue: {
     fontSize: 12,
     fontWeight: '800',
     color: '#2C1810',
   },
+
   specChiliRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
     minHeight: 16,
   },
+
   specChiliMuted: {
     fontSize: 11,
     color: '#8D7B70',
   },
+
   notesContainer: {
     marginBottom: 12,
   },
+
   notesLabel: {
     fontSize: 11,
     fontWeight: '700',
     color: '#4A3028',
     marginBottom: 4,
   },
+
   notesInput: {
     backgroundColor: '#FAF5F1',
     borderWidth: 1,
@@ -1616,6 +1733,7 @@ const styles = StyleSheet.create({
     minHeight: 40,
     textAlignVertical: 'top',
   },
+
   checkoutButton: {
     flexDirection: 'row',
     backgroundColor: '#C62828',
@@ -1626,57 +1744,65 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     elevation: 2,
   },
+
   checkoutButtonDisabled: {
     backgroundColor: '#D1B8B3',
   },
+
   checkoutBtnLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
+
   checkoutBtnText: {
     color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 13,
   },
+
   checkoutBtnAmount: {
     color: '#FFFFFF',
     fontWeight: '900',
     fontSize: 14,
   },
+
+  // BAR KERANJANG DI ATAS NAVIGASI MOBILE
   mobileBottomBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
+    width: '100%',
+    flexShrink: 0,
     backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: Platform.OS === 'web' ? 28 : 18,
+    paddingBottom: 12,
     borderTopWidth: 1,
     borderTopColor: '#EFE7E2',
-    elevation: 10,
+    elevation: 3,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.08,
     shadowRadius: 4,
   },
+
   mobileCartSummary: {
     flex: 1,
   },
+
   mobileCartCount: {
     fontSize: 11,
     color: '#8D7B70',
     fontWeight: '600',
   },
+
   mobileCartTotal: {
     fontSize: 15,
     fontWeight: '900',
     color: '#2C1810',
   },
+
   mobileViewCartBtn: {
     flexDirection: 'row',
     backgroundColor: '#C62828',
@@ -1686,19 +1812,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
+
   mobileViewCartBtnDisabled: {
     backgroundColor: '#D1B8B3',
   },
+
   mobileViewCartBtnText: {
     color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 13,
   },
+
   mobileModalOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
   },
+
   mobileModalBackdrop: {
     ...StyleSheet.absoluteFillObject,
   },
@@ -1720,6 +1850,7 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
     position: 'relative',
   },
+
   sheetHandle: {
     width: 36,
     height: 4,
@@ -1727,6 +1858,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#D1B8B3',
     marginBottom: 4,
   },
+
   sheetCloseBtn: {
     position: 'absolute',
     right: 12,

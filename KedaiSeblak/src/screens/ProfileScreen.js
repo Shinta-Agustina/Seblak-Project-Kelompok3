@@ -1,25 +1,20 @@
 
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  Image,
-  TouchableOpacity,
   ScrollView,
-  Alert,
-  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 
 export default function ProfileScreen() {
-  const { user, profile, logout, loading } = useAuth();
-  const [processing, setProcessing] = useState(false);
+  const { user, profile } = useAuth();
 
   const name =
-    user?.nama ||
     profile?.nama ||
+    user?.nama ||
     user?.name ||
     'Pengguna';
 
@@ -29,60 +24,9 @@ export default function ProfileScreen() {
     '-';
 
   const role =
-    String(user?.role || profile?.role || 'Kasir')
-      .toLowerCase() === 'owner'
+    String(profile?.role || user?.role || 'Kasir').toLowerCase() === 'owner'
       ? 'Owner'
       : 'Kasir';
-
-  const avatar =
-    typeof user?.avatar === 'string'
-      ? { uri: user.avatar }
-      : user?.avatar;
-
-  const handleLogout = () => {
-    if (processing || loading) return;
-
-    Alert.alert(
-      'Konfirmasi Logout',
-      'Apakah kamu yakin ingin keluar dari akun ini?',
-      [
-        {
-          text: 'Batal',
-          style: 'cancel',
-        },
-        {
-          text: 'Logout',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              setProcessing(true);
-
-              if (typeof logout !== 'function') {
-                throw new Error(
-                  'Fungsi logout tidak ditemukan.'
-                );
-              }
-
-              await logout();
-
-              // AppNavigator akan menampilkan halaman Login
-              // setelah sesi Supabase berhasil dihapus.
-            } catch (error) {
-              Alert.alert(
-                'Logout Gagal',
-                error?.message ||
-                  'Terjadi kesalahan saat keluar dari akun.'
-              );
-            } finally {
-              setProcessing(false);
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  const isLoading = processing || loading;
 
   return (
     <ScrollView
@@ -99,21 +43,16 @@ export default function ProfileScreen() {
 
       <View style={styles.profileCard}>
         <View style={styles.avatarRing}>
-          {avatar ? (
-            <Image
-              source={avatar}
-              style={styles.avatar}
-            />
-          ) : (
-            <Ionicons
-              name="person"
-              size={38}
-              color="#C62828"
-            />
-          )}
+          <Ionicons
+            name="person"
+            size={42}
+            color="#C62828"
+          />
         </View>
 
-        <Text style={styles.name}>{name}</Text>
+        <Text style={styles.name}>
+          {name}
+        </Text>
 
         <View style={styles.rolePill}>
           <Ionicons
@@ -122,7 +61,7 @@ export default function ProfileScreen() {
                 ? 'shield-checkmark'
                 : 'person'
             }
-            size={14}
+            size={13}
             color="#C62828"
           />
 
@@ -155,35 +94,6 @@ export default function ProfileScreen() {
           value={role}
         />
       </View>
-
-      <TouchableOpacity
-        style={[
-          styles.logoutButton,
-          isLoading && styles.logoutDisabled,
-        ]}
-        onPress={handleLogout}
-        disabled={isLoading}
-        activeOpacity={0.8}
-      >
-        {isLoading ? (
-          <ActivityIndicator
-            color="#FFFFFF"
-            size="small"
-          />
-        ) : (
-          <Ionicons
-            name="log-out-outline"
-            size={19}
-            color="#FFFFFF"
-          />
-        )}
-
-        <Text style={styles.logoutText}>
-          {isLoading
-            ? 'Memproses Logout...'
-            : 'Logout'}
-        </Text>
-      </TouchableOpacity>
     </ScrollView>
   );
 }
@@ -215,6 +125,7 @@ function InfoRow({ icon, label, value }) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+    minHeight: 0,
     backgroundColor: '#F8F5F2',
   },
 
@@ -261,13 +172,7 @@ const styles = StyleSheet.create({
     borderColor: '#F4C6C6',
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
     marginBottom: 12,
-  },
-
-  avatar: {
-    width: '100%',
-    height: '100%',
   },
 
   name: {
@@ -342,25 +247,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     marginTop: 3,
-  },
-
-  logoutButton: {
-    backgroundColor: '#C62828',
-    borderRadius: 12,
-    paddingVertical: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 9,
-  },
-
-  logoutDisabled: {
-    opacity: 0.65,
-  },
-
-  logoutText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
   },
 });
