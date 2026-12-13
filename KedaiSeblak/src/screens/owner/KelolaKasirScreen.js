@@ -2,6 +2,7 @@ import { Alert } from '../../utils/dialog';
 import React, {
   useState,
   useMemo,
+  useEffect,
 } from 'react';
 
 import {
@@ -16,6 +17,7 @@ import {
   useWindowDimensions,
   KeyboardAvoidingView,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 
 import {
@@ -49,6 +51,7 @@ const formatRupiah = (angka) =>
 export default function KelolaKasirScreen() {
   const {
     cashiers = [],
+    loadCashiers,
     addCashier,
     updateCashier,
     deleteCashier,
@@ -71,6 +74,12 @@ export default function KelolaKasirScreen() {
   const [showPasswordFields, setShowPasswordFields] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [busyCashierId, setBusyCashierId] = useState(null);
+
+  useEffect(() => {
+    loadCashiers?.();
+  }, [loadCashiers]);
 
   const totalKasir = (cashiers || []).length;
 
@@ -117,6 +126,7 @@ export default function KelolaKasirScreen() {
     setPassword('');
     setConfirmPassword('');
     setShowPasswordFields(false);
+    setFormError('');
     setModalVisible(true);
   };
 
@@ -132,6 +142,7 @@ export default function KelolaKasirScreen() {
     setPassword('');
     setConfirmPassword('');
     setShowPasswordFields(false);
+    setFormError('');
 
     setModalVisible(true);
   };
@@ -148,46 +159,37 @@ export default function KelolaKasirScreen() {
     setPassword('');
     setConfirmPassword('');
     setShowPasswordFields(false);
+    setFormError('');
   };
 
   // Simpan tambah atau edit kasir
   const handleSaveCashier = async () => {
     if (saving) return;
+    setFormError('');
 
     if (!name.trim() || (!editingKasir && !email.trim())) {
-      Alert.alert(
-        'Peringatan',
-        'Nama dan email wajib diisi.'
-      );
+      setFormError('Nama dan email wajib diisi.');
       return;
     }
 
     if (!editingKasir && !password.trim()) {
-      Alert.alert(
-        'Peringatan',
-        'Password wajib diisi untuk kasir baru.'
-      );
+      setFormError('Password wajib diisi untuk kasir baru.');
       return;
     }
 
     if (password && password.length < 6) {
-      Alert.alert(
-        'Peringatan',
-        'Password minimal 6 karakter.'
-      );
+      setFormError('Password minimal 6 karakter.');
       return;
     }
 
     if (password !== confirmPassword) {
-      Alert.alert(
-        'Peringatan',
-        'Konfirmasi password tidak sama.'
-      );
+      setFormError('Konfirmasi password tidak sama.');
       return;
     }
 
     try {
       setSaving(true);
+      let successMessage = 'Akun kasir berhasil ditambahkan.';
 
       if (editingKasir) {
         // Simpan data profil kasir
@@ -198,18 +200,21 @@ export default function KelolaKasirScreen() {
 
         // Ganti password jika kolom diisi
         if (password.trim()) {
-          await updateCashierPassword(
-            editingKasir.id,
-            password
-          );
+          try {
+            await updateCashierPassword(
+              editingKasir.id,
+              password
+            );
+            successMessage = 'Data dan password kasir berhasil diperbarui.';
+          } catch (pwError) {
+            setFormError(
+              `Data profil tersimpan, tetapi gagal mengganti password: ${pwError.message || 'Terjadi kesalahan.'}`
+            );
+            return;
+          }
+        } else {
+          successMessage = 'Data kasir berhasil diperbarui.';
         }
-
-        Alert.alert(
-          'Berhasil',
-          password.trim()
-            ? 'Data dan password kasir berhasil diperbarui.'
-            : 'Data kasir berhasil diperbarui.'
-        );
       } else {
         // Tambah akun kasir baru
         await addCashier({
@@ -218,11 +223,6 @@ export default function KelolaKasirScreen() {
           phone: phone.trim(),
           password,
         });
-
-        Alert.alert(
-          'Berhasil',
-          'Akun kasir berhasil ditambahkan.'
-        );
       }
 
       setModalVisible(false);
@@ -233,13 +233,14 @@ export default function KelolaKasirScreen() {
       setPassword('');
       setConfirmPassword('');
       setShowPasswordFields(false);
+      setFormError('');
+
+      setTimeout(() => {
+        Alert.alert('Berhasil', successMessage);
+      }, 50);
     } catch (error) {
       console.log('Error menyimpan kasir:', error);
-
-      Alert.alert(
-        'Gagal',
-        error.message || 'Data kasir gagal disimpan.'
-      );
+      setFormError(error.message || 'Data kasir gagal disimpan.');
     } finally {
       setSaving(false);
     }
@@ -247,6 +248,8 @@ export default function KelolaKasirScreen() {
 
   // Toggle status aktif dan nonaktif
   const handleToggleStatus = async (item) => {
+    if (busyCashierId) return;
+
     const currentStatus = String(
       item.status || 'aktif'
     ).toLowerCase();
@@ -254,20 +257,34 @@ export default function KelolaKasirScreen() {
     const newStatus =
       currentStatus === 'aktif' ? 'nonaktif' : 'aktif';
 
+    const cashierName = item.nama || item.name || 'kasir';
+
     try {
+      setBusyCashierId(item.id);
       await updateCashier(item.id, {
         status: newStatus,
       });
+
+      Alert.alert(
+        'Berhasil',
+        newStatus === 'aktif'
+          ? `Akun kasir ${cashierName} berhasil diaktifkan.`
+          : `Akun kasir ${cashierName} berhasil dinonaktifkan.`
+      );
     } catch (error) {
       Alert.alert(
         'Gagal',
         error.message || 'Status kasir gagal diperbarui.'
       );
+    } finally {
+      setBusyCashierId(null);
     }
   };
 
-  // Menonaktifkan akun kasir
+  // Menghapus atau menonaktifkan akun kasir
   const handleDeleteCashier = (id, cashierName) => {
+    if (busyCashierId) return;
+
     Alert.alert(
       'Konfirmasi',
       `Hapus akun ${cashierName}?\n\nJika kasir sudah punya riwayat shift/transaksi, akun akan dinonaktifkan (tidak bisa login) dan datanya tetap tersimpan.`,
@@ -281,6 +298,7 @@ export default function KelolaKasirScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
+              setBusyCashierId(id);
               const hasil = await deleteCashier(id);
 
               Alert.alert(
@@ -294,6 +312,8 @@ export default function KelolaKasirScreen() {
                 'Gagal',
                 error.message || 'Kasir gagal dihapus.'
               );
+            } finally {
+              setBusyCashierId(null);
             }
           },
         },
@@ -318,6 +338,8 @@ export default function KelolaKasirScreen() {
       user?.id &&
       String(user.id) === String(item.id)
     );
+
+    const isBusy = String(busyCashierId || '') === String(item.id);
 
     return (
       <View style={styles.cardItem}>
@@ -375,47 +397,58 @@ export default function KelolaKasirScreen() {
           </View>
 
           <View style={styles.actionRow}>
-            <TouchableOpacity
-              onPress={() => openEditModal(item)}
-              style={styles.editBtn}
-              activeOpacity={0.7}
-            >
-              <Ionicons
-                name="create-outline"
-                size={19}
-                color="#0284C7"
-              />
-            </TouchableOpacity>
+            {isBusy ? (
+              <View style={styles.busyBox}>
+                <ActivityIndicator size="small" color="#C62828" />
+              </View>
+            ) : (
+              <>
+                <TouchableOpacity
+                  onPress={() => openEditModal(item)}
+                  style={styles.editBtn}
+                  disabled={Boolean(busyCashierId)}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons
+                    name="create-outline"
+                    size={19}
+                    color="#0284C7"
+                  />
+                </TouchableOpacity>
 
-            <TouchableOpacity
-              onPress={() => handleToggleStatus(item)}
-              style={styles.toggleBtn}
-              activeOpacity={0.7}
-            >
-              <Ionicons
-                name={
-                  isAktif
-                    ? 'ban-outline'
-                    : 'checkmark-circle-outline'
-                }
-                size={19}
-                color={isAktif ? '#D97706' : '#168653'}
-              />
-            </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => handleToggleStatus(item)}
+                  style={styles.toggleBtn}
+                  disabled={Boolean(busyCashierId)}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons
+                    name={
+                      isAktif
+                        ? 'ban-outline'
+                        : 'checkmark-circle-outline'
+                    }
+                    size={19}
+                    color={isAktif ? '#D97706' : '#168653'}
+                  />
+                </TouchableOpacity>
 
-            <TouchableOpacity
-              onPress={() =>
-                handleDeleteCashier(item.id, cashierName)
-              }
-              style={styles.deleteBtn}
-              activeOpacity={0.7}
-            >
-              <Ionicons
-                name="trash-outline"
-                size={19}
-                color="#DC2626"
-              />
-            </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() =>
+                    handleDeleteCashier(item.id, cashierName)
+                  }
+                  style={styles.deleteBtn}
+                  disabled={Boolean(busyCashierId)}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons
+                    name="trash-outline"
+                    size={19}
+                    color="#DC2626"
+                  />
+                </TouchableOpacity>
+              </>
+            )}
           </View>
         </View>
       </View>
@@ -803,6 +836,17 @@ export default function KelolaKasirScreen() {
                 </>
               )}
 
+              {Boolean(formError) && (
+                <View style={styles.formErrorBox}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={16}
+                    color="#DC2626"
+                  />
+                  <Text style={styles.formErrorText}>{formError}</Text>
+                </View>
+              )}
+
               {/* Tombol */}
               <View style={styles.modalButtonRow}>
                 <TouchableOpacity
@@ -1094,6 +1138,33 @@ const styles = StyleSheet.create({
     backgroundColor: '#FDECEC',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  busyBox: {
+    height: 34,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  formErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FDECEC',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    borderRadius: 9,
+    padding: 10,
+    marginTop: 12,
+  },
+
+  formErrorText: {
+    flex: 1,
+    color: '#B91C1C',
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 16,
   },
 
   emptyBox: {
