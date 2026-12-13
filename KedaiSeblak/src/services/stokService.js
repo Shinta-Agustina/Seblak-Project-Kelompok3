@@ -160,6 +160,7 @@ export async function updateStock(id, values = {}) {
     'harga_satuan',
     'harga_jual',
     'isi_per_pack',
+    'isi_per_kg',
   ];
 
   allowedFields.forEach((key) => {
@@ -181,7 +182,7 @@ export async function updateStock(id, values = {}) {
   // Ambil detail stok terbaru setelah penyimpanan.
   const { data: stock, error: stockError } = await supabase
     .from('stok_bahan')
-    .select('id, nama_bahan, stok, satuan, isi_per_pack')
+    .select('id, nama_bahan, stok, satuan, isi_per_pack, isi_per_kg')
     .eq('id', id)
     .single();
 
@@ -231,7 +232,8 @@ export async function updateStock(id, values = {}) {
     String(value || '').trim().toLowerCase();
 
   const unitStock = norm(stock.satuan);
-  const isi = Number(stock.isi_per_pack);
+  const isiPerPack = Number(stock.isi_per_pack || 0);
+  const isiPerKg = Number(stock.isi_per_kg || 0);
 
   // Konversi pembelian sesuai satuan stok.
   for (const expense of expenses || []) {
@@ -253,11 +255,19 @@ export async function updateStock(id, values = {}) {
     if (unitBuy === unitStock) {
       converted = qty;
     } else if (
-      ['pack', 'pak', 'kg'].includes(unitBuy) &&
+      ['pack', 'pak'].includes(unitBuy) &&
       unitStock === 'pcs' &&
-      isi > 0
+      isiPerPack > 0
     ) {
-      converted = qty * isi;
+      converted = qty * isiPerPack;
+    } else if (
+      unitBuy === 'kg' &&
+      unitStock === 'pcs' &&
+      (isiPerKg > 0 || isiPerPack > 0)
+    ) {
+      converted = qty * (
+        isiPerKg > 0 ? isiPerKg : isiPerPack
+      );
     } else if (
       ['gram', 'gr', 'g'].includes(unitBuy) &&
       unitStock === 'kg'
