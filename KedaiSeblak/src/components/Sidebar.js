@@ -1,4 +1,3 @@
-
 import React from 'react';
 import {
   View,
@@ -6,10 +5,8 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  useWindowDimensions,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { useKasir } from '../context/KasirContext';
 
@@ -20,8 +17,6 @@ export default function Sidebar({
   onLogout,
   onClose,
 }) {
-  const { width } = useWindowDimensions();
-
   const {
     user: authUser,
     profile,
@@ -34,12 +29,11 @@ export default function Sidebar({
     orders,
   } = useKasir();
 
-  const navigation = useNavigation();
+  const userRole = String(
+    profile?.role || authUser?.role || role
+  ).toLowerCase();
 
-  const isOwner =
-    String(role).toLowerCase() === 'owner' ||
-    String(profile?.role || '').toLowerCase() === 'owner' ||
-    String(authUser?.role || '').toLowerCase() === 'owner';
+  const isOwner = userRole === 'owner';
 
   const activeTab =
     activeTabProp !== undefined
@@ -49,104 +43,95 @@ export default function Sidebar({
   const setActiveTab =
     setActiveTabProp || contextSetActiveTab;
 
-  const logout =
-    onLogout ||
-    (() => {
-      if (authLogout) {
-        authLogout();
-      }
-    });
-
-  // Lebar sidebar menyesuaikan perangkat.
-  // Desktop tetap menggunakan lebar 225 px.
-  const sidebarWidth =
-    width < 768
-      ? Math.min(width * 0.82, 300)
-      : 225;
-
-  const isSmallPhone = width < 360;
+  const logout = onLogout || (() => {
+    if (authLogout) authLogout();
+  });
 
   const activeOrdersCount = orders
     ? orders.filter(
-        (order) =>
+        order =>
           order.status === 'Diproses' ||
           order.status === 'Siap Bayar'
       ).length
     : 0;
 
-  const kasirMenuItems = [
+  const ownerMenus = [
     {
-      id: 'Kasir',
-      label: 'Kasir',
-      icon: 'point-of-sale',
-    },
-    {
-      id: 'Pesanan Aktif',
-      label: 'Pesanan Aktif',
-      icon: 'pending-actions',
-      badge:
-        activeOrdersCount > 0
-          ? activeOrdersCount
-          : null,
-    },
-    {
-      id: 'Riwayat Transaksi',
-      label: 'Riwayat Transaksi',
-      icon: 'receipt-long',
-    },
-    {
-      id: 'Laporan',
-      label: 'Laporan',
-      icon: 'bar-chart',
-    },
-  ];
-
-  const ownerMenuItems = [
-    {
-      id: 'dashboard',
       label: 'Dashboard',
-      icon: 'dashboard',
+      value: 'dashboard',
+      icon: 'grid-outline',
     },
     {
-      id: 'kelola_kasir',
       label: 'Manajemen Kasir',
-      icon: 'people',
+      value: 'kelola_kasir',
+      icon: 'people-outline',
     },
     {
-      id: 'penjualan',
       label: 'Penjualan',
-      icon: 'trending-up',
+      value: 'penjualan',
+      icon: 'trending-up-outline',
     },
     {
-      id: 'stok',
       label: 'Stok Bahan',
-      icon: 'inventory-2',
+      value: 'stok',
+      icon: 'cube-outline',
     },
     {
-      id: 'pengeluaran',
       label: 'Pengeluaran',
-      icon: 'receipt-long',
+      value: 'pengeluaran',
+      icon: 'wallet-outline',
+      secondary: true,
     },
     {
-      id: 'laporan_keuangan',
       label: 'Laporan Keuangan',
-      icon: 'assessment',
+      value: 'laporan_keuangan',
+      icon: 'document-text-outline',
+      secondary: true,
     },
     {
-      id: 'prediksi',
       label: 'Prediksi AI',
-      icon: 'analytics',
+      value: 'prediksi',
+      icon: 'analytics-outline',
+      secondary: true,
     },
   ];
 
-  const menuItems = isOwner
-    ? ownerMenuItems
-    : kasirMenuItems;
+  const kasirMenus = [
+    {
+      label: 'Kasir',
+      value: 'Kasir',
+      icon: 'cart-outline',
+    },
+    {
+      label: 'Pesanan Aktif',
+      value: 'Pesanan Aktif',
+      icon: 'receipt-outline',
+      count: activeOrdersCount,
+    },
+    {
+      label: 'Riwayat Transaksi',
+      value: 'Riwayat Transaksi',
+      icon: 'time-outline',
+    },
+    {
+      label: 'Laporan',
+      value: 'Laporan',
+      icon: 'bar-chart-outline',
+    },
+  ];
 
-  const handleSelectTab = (tabId) => {
-    if (setActiveTab) {
-      setActiveTab(tabId);
+  const menus = isOwner ? ownerMenus : kasirMenus;
+
+  const handleMenuPress = value => {
+    setActiveTab(value);
+
+    if (onClose) {
+      onClose();
     }
+  };
+
+  const handleLogout = () => {
+    logout();
 
     if (onClose) {
       onClose();
@@ -154,363 +139,342 @@ export default function Sidebar({
   };
 
   return (
-    <View
-      style={[
-        styles.container,
-        {
-          width: sidebarWidth,
-        },
-      ]}
-    >
-      {/* BRAND */}
-      <View
-        style={[
-          styles.brandContainer,
-          isSmallPhone && styles.brandContainerSmall,
-        ]}
-      >
-        <View style={styles.logoRow}>
-          <View style={styles.logoBadge}>
-            <Ionicons
-              name="flame"
-              size={22}
-              color="#FFFFFF"
-            />
-          </View>
-
-          <View style={styles.brandTextGroup}>
-            <Text
-              numberOfLines={1}
-              style={styles.brandTitle}
-            >
-              Seblak Prasmanan
-            </Text>
-
-            <Text style={styles.brandSubtitle}>
-              {isOwner
-                ? 'Owner Dashboard'
-                : 'Kasir'}
-            </Text>
-          </View>
+    <View style={styles.sidebar}>
+      <View style={styles.brandContainer}>
+        <View style={styles.logo}>
+          <Ionicons
+            name="restaurant-outline"
+            size={27}
+            color="#FFFFFF"
+          />
         </View>
-      </View>
 
-      {/* ROLE */}
-      <View style={styles.roleBanner}>
-        <View
-          style={[
-            styles.rolePill,
-            isOwner && styles.rolePillOwner,
-          ]}
-        >
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            style={styles.rolePillText}
-          >
-            {isOwner
-              ? '👑 Mode Pemilik (Owner)'
-              : '🏪 Mode Kasir (POS)'}
+        <View style={styles.brandText}>
+          <Text style={styles.brandTitle}>
+            Kedai Seblak
+          </Text>
+          <Text style={styles.brandSubtitle}>
+            Sistem Manajemen
           </Text>
         </View>
       </View>
 
-      {/* MENU */}
+      <View style={styles.divider} />
+
+      <View style={styles.userContainer}>
+        <View style={styles.userAvatar}>
+          <Ionicons
+            name="person-outline"
+            size={22}
+            color="#FFFFFF"
+          />
+        </View>
+
+        <View style={styles.userInfo}>
+          <Text style={styles.userName} numberOfLines={1}>
+            {profile?.nama ||
+              authUser?.nama ||
+              authUser?.name ||
+              'Pengguna'}
+          </Text>
+
+          <Text style={styles.userRole}>
+            {isOwner ? 'OWNER' : 'KASIR'}
+          </Text>
+        </View>
+      </View>
+
+      <Text style={styles.sectionTitle}>
+        MENU UTAMA
+      </Text>
+
       <ScrollView
         style={styles.menuScroll}
-        contentContainerStyle={styles.menuContent}
         showsVerticalScrollIndicator={false}
       >
-        {menuItems.map((item) => {
-          const isActive = activeTab === item.id;
-
-          const iconColor = isActive
-            ? '#FFFFFF'
-            : '#DFB8BC';
+        {menus.map(item => {
+          const isActive = activeTab === item.value;
 
           return (
             <TouchableOpacity
-              key={item.id}
+              key={item.value}
               style={[
                 styles.menuItem,
-                isSmallPhone && styles.menuItemSmall,
                 isActive && styles.menuItemActive,
+                item.secondary && styles.secondaryMenu,
               ]}
-              onPress={() =>
-                handleSelectTab(item.id)
-              }
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityState={{
-                selected: isActive,
-              }}
+              onPress={() => handleMenuPress(item.value)}
+              activeOpacity={0.75}
             >
-              <View style={styles.menuLeft}>
-                <MaterialIcons
-                  name={item.icon}
-                  size={20}
-                  color={iconColor}
-                />
+              <Ionicons
+                name={item.icon}
+                size={20}
+                color={isActive ? '#FFFFFF' : '#F2DADA'}
+              />
 
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.menuLabel,
-                    isActive && styles.menuLabelActive,
-                  ]}
-                >
-                  {item.label}
-                </Text>
-              </View>
+              <Text
+                style={[
+                  styles.menuLabel,
+                  isActive && styles.menuLabelActive,
+                ]}
+                numberOfLines={1}
+              >
+                {item.label}
+              </Text>
 
-              {item.badge != null && (
-                <View
-                  style={[
-                    styles.badge,
-                    isActive
-                      ? styles.badgeWhite
-                      : styles.badgeRed,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.badgeText,
-                      isActive
-                        ? styles.badgeTextRed
-                        : styles.badgeTextWhite,
-                    ]}
-                  >
-                    {item.badge}
+              {item.count > 0 && (
+                <View style={styles.countBadge}>
+                  <Text style={styles.countText}>
+                    {item.count}
                   </Text>
                 </View>
+              )}
+
+              {isActive && (
+                <View style={styles.activeIndicator} />
               )}
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
 
-      {/* LOGOUT */}
-      <View style={styles.footer}>
         <TouchableOpacity
-          style={styles.logoutBtn}
-          onPress={logout}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Logout"
+          style={[
+            styles.menuItem,
+            activeTab === 'profile' && styles.menuItemActive,
+          ]}
+          onPress={() => handleMenuPress('profile')}
+          activeOpacity={0.75}
         >
           <Ionicons
-            name="log-out-outline"
+            name="person-circle-outline"
             size={20}
-            color="#F2A5A5"
+            color={
+              activeTab === 'profile'
+                ? '#FFFFFF'
+                : '#F2DADA'
+            }
           />
 
           <Text
-            numberOfLines={1}
-            style={styles.logoutText}
+            style={[
+              styles.menuLabel,
+              activeTab === 'profile' && styles.menuLabelActive,
+            ]}
           >
-            Logout ({isOwner ? 'Owner' : 'Kasir'})
+            Profil Saya
+          </Text>
+
+          {activeTab === 'profile' && (
+            <View style={styles.activeIndicator} />
+          )}
+        </TouchableOpacity>
+      </ScrollView>
+
+      <View style={styles.footer}>
+        <View style={styles.divider} />
+
+        <TouchableOpacity
+          style={styles.logoutButton}
+          onPress={handleLogout}
+          activeOpacity={0.75}
+        >
+          <Ionicons
+            name="log-out-outline"
+            size={21}
+            color="#FFFFFF"
+          />
+
+          <Text style={styles.logoutText}>
+            Keluar
           </Text>
         </TouchableOpacity>
+
+        <Text style={styles.version}>
+          Kedai Seblak • v1.0.0
+        </Text>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  sidebar: {
+    width: 245,
     height: '100%',
-    backgroundColor: '#52141D',
-    borderRightWidth: 1,
-    borderRightColor: '#6B1B26',
-    flexDirection: 'column',
-    justifyContent: 'space-between',
+    backgroundColor: '#800000',
+    paddingTop: 22,
+    paddingHorizontal: 15,
+    paddingBottom: 15,
+    zIndex: 20,
   },
 
   brandContainer: {
-    paddingHorizontal: 16,
-    paddingTop: 20,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
     flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: 5,
+    marginBottom: 20,
   },
 
-  brandContainerSmall: {
-    paddingHorizontal: 12,
-  },
-
-  logoRow: {
-    flexDirection: 'row',
+  logo: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: '#A71919',
     alignItems: 'center',
-    flex: 1,
-    minWidth: 0,
+    justifyContent: 'center',
   },
 
-  logoBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 10,
-  },
-
-  brandTextGroup: {
-    justifyContent: 'center',
-    flex: 1,
-    minWidth: 0,
+  brandText: {
+    marginLeft: 11,
   },
 
   brandTitle: {
-    color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 17,
     fontWeight: '800',
-    letterSpacing: 0.2,
-    flexShrink: 1,
+    color: '#FFFFFF',
   },
 
   brandSubtitle: {
-    color: '#DFB8BC',
     fontSize: 11,
-    fontWeight: '500',
-    marginTop: 1,
+    color: '#F2DADA',
+    marginTop: 3,
   },
 
-  roleBanner: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
+  divider: {
+    height: 1,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    marginVertical: 12,
   },
 
-  rolePill: {
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 7,
+  userContainer: {
+    flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: 5,
+    paddingVertical: 12,
+    marginBottom: 18,
   },
 
-  rolePillOwner: {
-    backgroundColor: '#9A3412',
-    borderWidth: 1,
-    borderColor: '#EA580C',
+  userAvatar: {
+    width: 39,
+    height: 39,
+    borderRadius: 20,
+    backgroundColor: '#A71919',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
-  rolePillText: {
-    color: '#F4D4D8',
+  userInfo: {
+    flex: 1,
+    marginLeft: 10,
+  },
+
+  userName: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+
+  userRole: {
+    color: '#F2CACA',
     fontSize: 10,
     fontWeight: '700',
+    marginTop: 4,
+    letterSpacing: 1,
+  },
+
+  sectionTitle: {
+    color: '#E8BDBD',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+    marginHorizontal: 8,
+    marginBottom: 10,
   },
 
   menuScroll: {
     flex: 1,
   },
 
-  menuContent: {
-    paddingHorizontal: 12,
-    paddingVertical: 14,
-    gap: 4,
-    flexGrow: 1,
-  },
-
   menuItem: {
+    minHeight: 47,
+    borderRadius: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 11,
     paddingHorizontal: 12,
-    borderRadius: 10,
-    marginBottom: 4,
-    minHeight: 44,
-  },
-
-  menuItemSmall: {
-    paddingHorizontal: 9,
-    paddingVertical: 10,
+    marginBottom: 6,
+    position: 'relative',
   },
 
   menuItemActive: {
-    backgroundColor: '#C62828',
-    shadowColor: '#C62828',
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 3,
+    backgroundColor: '#B71C1C',
   },
 
-  menuLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-    minWidth: 0,
+  secondaryMenu: {
+    marginTop: 2,
   },
 
   menuLabel: {
-    color: '#DFB8BC',
-    fontSize: 13,
+    flex: 1,
+    color: '#F5DADA',
+    fontSize: 12,
     fontWeight: '600',
-    flexShrink: 1,
+    marginLeft: 12,
   },
 
   menuLabelActive: {
     color: '#FFFFFF',
-    fontWeight: '700',
+    fontWeight: '800',
   },
 
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-    marginLeft: 5,
-  },
-
-  badgeWhite: {
+  activeIndicator: {
+    width: 4,
+    height: 25,
     backgroundColor: '#FFFFFF',
+    borderRadius: 5,
+    position: 'absolute',
+    right: 0,
   },
 
-  badgeRed: {
-    backgroundColor: '#C62828',
+  countBadge: {
+    minWidth: 21,
+    height: 21,
+    paddingHorizontal: 5,
+    borderRadius: 11,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
-  badgeText: {
-    fontSize: 11,
-    fontWeight: 'bold',
-  },
-
-  badgeTextRed: {
-    color: '#52141D',
-  },
-
-  badgeTextWhite: {
-    color: '#FFFFFF',
+  countText: {
+    color: '#800000',
+    fontSize: 10,
+    fontWeight: '800',
   },
 
   footer: {
-    padding: 14,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.08)',
+    marginTop: 10,
   },
 
-  logoutBtn: {
+  logoutButton: {
+    minHeight: 45,
+    borderRadius: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    borderRadius: 8,
+    paddingHorizontal: 12,
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
 
   logoutText: {
-    color: '#F2A5A5',
-    fontSize: 12,
-    fontWeight: '600',
-    flexShrink: 1,
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+    marginLeft: 12,
+  },
+
+  version: {
+    color: '#E8BDBD',
+    fontSize: 10,
+    textAlign: 'center',
+    marginTop: 14,
   },
 });
