@@ -205,6 +205,7 @@ Pengujian dilakukan manual dan fungsional dari rekaman layar, tangkapan layar ap
 | User guide (langkah pemakaian per fitur, troubleshooting, FAQ, changelog) | `KedaiSeblak/docs/User-Guide-Manajemen-Kedai-Seblak-Owner-dan-Kasir.docx` |
 | Laporan UAS (arsitektur, fitur, pengujian, temuan, kesimpulan) | Laporan UAS Kedai Seblak |
 | Naskah video demo | `KedaiSeblak/docs/Script-Video-Demo.md` |
+| Aplikasi Seblak | [Google Drive](https://drive.google.com/drive/folders/1_qT31LFVW1lfDSuWeuu6sLMDf2GqoB6j?usp=sharing) | 
 | Video demo | [Google Drive](https://drive.google.com/drive/folders/1zKYJvLe-XIpTlfPC3NquIWCJhreZwx9A?usp=drive_link) |
 | Repositori | https://github.com/Shinta-Agustina/Seblak-Project-Kelompok3 (folder `KedaiSeblak/`) |
 
